@@ -321,6 +321,7 @@ public:
         rng.seed ((uint32_t) (index * 7919 + 17));
         // äänikortti: pysyvät yksilölliset poikkeamat
         cardTune = rng.bi(); cardCut = rng.bi(); cardEnv = rng.bi(); cardPw = rng.bi();
+        for (auto& d : cardDet) d = rng.bi();
         for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
         for (int o = 0; o < 2; ++o)
             for (int k = 0; k < kMaxUni; ++k) ss[o][k].reset ((uint32_t) (index * 97 + o * 31 + k * 7 + 5));
@@ -360,7 +361,12 @@ public:
             lfoT = 0.0;
             for (int i = 0; i < 2; ++i) if (p.lfo[i].retrig) { lfoPh[i] = 0.0; lfoSh[i] = rng.bi(); }
         }
-        if (! wasOn) { filt[0].reset(); filt[1].reset(); y1L = y1R = 0; }
+        if (! wasOn)
+        {
+            filt[0].reset(); filt[1].reset(); y1L = y1R = 0;
+            // unison: kopiot satunnaisesta vaiheesta, ettei iskuun tule toistuvaa vaihepyyhkäisyä
+            if (p.unison > 1) for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
+        }
         ctr = 0;
     }
     // legato: sävel vaihtuu, verhokäyrät jatkavat
@@ -392,14 +398,27 @@ public:
         const double lvl1 = p.lvl1, lvl2 = p.lvl2, subL = p.sub, noiseL = p.noise;
         setupHpf (p.hpf);
 
-        // kerrosten panorointi
-        double gl[kMaxUni], gr[kMaxUni];
-        for (int k = 0; k < uni; ++k)
+        // kerrosten panorointi (NL3-henkinen stereo-unison): paikka ei seuraa viritystä, vaan ±-parit
+        // vuorottelevat puolia, jolloin kumpaankin kanavaan tulee sekä alas että ylös viritettyjä kopioita
+        // ja kanavat huojuvat eri tahdissa. DCO 2 on peilikuva DCO 1:stä. Monosumma ei muutu.
+        double gl[2][kMaxUni], gr[2][kMaxUni];
         {
-            const double o = uni > 1 ? 2.0 * k / (uni - 1) - 1.0 : 0.0;
-            const double th = (0.5 + 0.5 * p.spread * o) * 0.5 * kPi;
-            gl[k] = std::cos (th) * std::sqrt (2.0);
-            gr[k] = std::sin (th) * std::sqrt (2.0);
+            double pos[kMaxUni] {};
+            const int pairs = uni / 2;
+            for (int j = 1; j <= pairs; ++j)
+            {
+                const int lo = pairs - j, hi = uni - 1 - (pairs - j);   // j. pari keskeltä ulospäin
+                const double mag = (double) j / pairs;
+                const double sgn = (j & 1) ? 1.0 : -1.0;               // pariton pari: matala vasemmalle
+                pos[lo] = -sgn * mag; pos[hi] = sgn * mag;
+            }
+            for (int o = 0; o < 2; ++o)
+                for (int k = 0; k < uni; ++k)
+                {
+                    const double th = (0.5 + 0.5 * p.spread * (o == 0 ? pos[k] : -pos[k])) * 0.5 * kPi;
+                    gl[o][k] = std::cos (th) * std::sqrt (2.0);
+                    gr[o][k] = std::sin (th) * std::sqrt (2.0);
+                }
         }
 
         for (int i = 0; i < n; ++i)
@@ -424,9 +443,8 @@ public:
                 else { bool w2; double d2; o2 = osc[1][k].tick (sh[1], inc[1][k], w2, d2); }
                 if (superL[0] > 0.0) o1 += superL[0] * ss[0][k].tick (inc[0][k]);
                 if (superL[1] > 0.0) o2 += superL[1] * ss[1][k].tick (inc[1][k], syncNow ? dw : -1.0);
-                const double m = lvl1 * o1 + lvl2 * o2;
-                if (stereo) { sL += gl[k] * m; sR += gr[k] * m; }
-                else sL += m;
+                if (stereo) { sL += gl[0][k] * lvl1 * o1 + gl[1][k] * lvl2 * o2; sR += gr[0][k] * lvl1 * o1 + gr[1][k] * lvl2 * o2; }
+                else sL += lvl1 * o1 + lvl2 * o2;
             }
             sL *= uniNorm; sR *= uniNorm;
             bool ws; double ds;
@@ -453,6 +471,7 @@ private:
     int idx = 0;
     Rng rng;
     double cardTune = 0, cardCut = 0, cardEnv = 0, cardPw = 0;
+    double cardDet[kMaxUni] {};   // äänipaikan oma pieni detune-poikkeama: soinnun sävelet eivät huoju samassa tahdissa
     std::array<std::array<Dco, kMaxUni>, 2> osc {};
     kfx::Supersaw ss[2][kMaxUni];
     double superL[2] {};   // supersahan taso (0 = pois)
@@ -544,7 +563,8 @@ private:
             {
                 const double off = uni > 1 ? (2.0 * k / (uni - 1) - 1.0) : 0.0;
                 // detune: 0..1 -> enintään ±50 senttiä, kerrokset hieman epätasaisesti kuten supersahassa
-                const double cents = 50.0 * p.detune * p.detune * off * (1.0 + 0.08 * (k & 1 ? 1 : -1) * std::abs (off));
+                const double cents = 50.0 * p.detune * p.detune * off * (1.0 + 0.08 * (k & 1 ? 1 : -1) * std::abs (off))
+                                     * (1.0 + (0.06 + 0.10 * an) * cardDet[k]);
                 inc[o][k] = std::min (0.45, f * std::exp2 (cents / 1200.0) / fs);
             }
             // pulssin leveys

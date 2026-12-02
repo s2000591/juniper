@@ -25,7 +25,7 @@ chord memory → DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin 
 | Suodin | Tyyppi, Cutoff, Reso, Drive, Env (±), Seuranta, Velocity, Luonne | Tyypit: IR3109 (Juno), Moog, SEM, MS-20, Polivoks, Wasp, Steiner-Parker, VCS3, Z-plane, Serge VCFQ, Kumiankka (303), Villapaita, Katkarapu LP/BP/HP, Avaruusradio. **Luonne** = SEM:n LP-lovi-HP, Z-planen morph, Villapaidan acid, Avaruusradion mutina. Avaruusradiossa cutoff valitsee vokaalin ja Drive heikentää kuuluvuutta |
 | ENV 1 | ADSR | Suotimelle ja PWM:lle |
 | ENV 2 / VCA | ADSR, Velocity | |
-| Äänet | Tila (Poly / Mono / Legato), Ääniä 1–16, Unison 1–7, Detune, Leveys, Analog | Varastetut äänet häivytetään 4 ms:ssä (ei naksausta). Sustain-pedaali toimii |
+| Äänet | Tila (Poly / Mono / Legato), Ääniä 1–16, Unison 1–7, Detune, Leveys, Analog | Varastetut äänet häivytetään 4 ms:ssä (ei naksausta). Sustain-pedaali toimii. **Stereo-unison** (Nord Lead 3:n hengessä): kopioiden paikka stereokuvassa ei seuraa viritystä, vaan ±-parit vuorottelevat puolia, joten kumpaankin kanavaan tulee sekä alas että ylös viritettyjä kopioita. DCO 2 on DCO 1:n peilikuva, jokaisella äänipaikalla on oma pieni detune-poikkeama, ja kopiot alkavat satunnaisesta vaiheesta. Monosumma ei muutu |
 | Särö | Tyyppi (kirjaston pedaalimallit), Särö, Sävy, Mix | |
 | Chorus | I, II, I+II | Kirjaston `kfx::JunoChorus`, Juno-60:n BBD-chorus: I 0,51 Hz, II 0,86 Hz, molemmat yhdessä 9,75 Hz:n värinä |
 | Phaser | Määrä, Nopeus (tempo), Feedback | |
@@ -130,6 +130,9 @@ Näytteet on renderöity moottorista (`tests/engine_test.cpp`), ja tasot on norm
 | 83 | Pehmeä matto | [`p82_pehmea_matto.mp3`](samples/p82_pehmea_matto.mp3) |
 | 84 | Rave-molli (yksi kosketin) | [`p83_rave_molli_yksi_kosketin.mp3`](samples/p83_rave_molli_yksi_kosketin.mp3) |
 | 85 | Molli 9 -stab | [`p84_molli_9_stab.mp3`](samples/p84_molli_9_stab.mp3) |
+| 86 | Avautuva seinä | [`p85_avautuva_seina.mp3`](samples/p85_avautuva_seina.mp3) |
+| 87 | Punainen seinä | [`p86_punainen_seina.mp3`](samples/p86_punainen_seina.mp3) |
+| 88 | Stereoseinä-liidi | [`p87_stereoseina_liidi.mp3`](samples/p87_stereoseina_liidi.mp3) |
 
 Presetit 72–85 on sovitettu Old School Euphoria -näytepaketin (SampleRadar) sointuiskuihin ja jousiin
 `tools/match.cpp`:llä: haku lähti Init-presetistä, LFO → sävel kiinnitettiin nollaan ja stabeille
