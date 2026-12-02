@@ -1,0 +1,832 @@
+#pragma once
+// Juniper — polyfoninen VA-syntikka Junon hengessä (ei JUCEa, C++17).
+//
+// Ääni (enintään 16 soivaa, 24 äänipaikkaa varastamisen pehmeitä häivytyksiä varten):
+//   2 × DCO (saha, pulssi, PWM-saha) unisonina 1–7 kerrosta, sync (osc 2 -> osc 1), sub (−1/−2 okt), kohina
+//   -> HPF (Junon 4 asentoa) -> suodin (kaikki kirjaston tyypit) -> VCA
+//   ENV 1 (suodin, PWM), ENV 2 (VCA), pitch-envelope, glide, 2 × LFO (viive, tempo, retrig)
+// Analogisuus: jokaisella äänipaikalla oma "äänikortti" (virityspoikkeama, cutoffin ja verhojen hajonta),
+//   oskillaattorien hidas ryömintä ja suotimien komponenttihajonta.
+// Efektit (globaalit): särö -> Juno-chorus (I / II / I+II) -> phaser -> delay -> kaiku.
+//
+// Oskillaattorit ovat PolyBLEP-korjattuja yhden näytteen viiveellä, joten myös sync-hypyt ja
+// PWM-sahan reunat ovat kaistarajattuja.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+#include "KhFilters.h"
+#include "Classics.h"
+#include "AvaruusradioFilter.h"
+#include "Fx.h"
+#include "Delays.h"
+#include "Supersaw.h"
+#include "JunoChorus.h"
+
+namespace jp
+{
+constexpr double kPi = 3.14159265358979323846;
+
+// uudet tyypit aina loppuun (presetit viittaavat numeroon)
+enum FilterType { fIr3109 = 0, fMoog, fSem, fMs20, fPolivoks, fWasp, fSteiner, fVcs3, fZPlane, fSerge,
+                  fKumiankka, fVillapaita, fKatkarapuLP, fKatkarapuBP, fKatkarapuHP, fAvaruusradio, fCount };
+enum LfoShape { lSine = 0, lTri, lSawUp, lSawDown, lSquare, lSH, lShapeCount };
+enum PwmSrc { pLfo1 = 0, pLfo2, pEnv1, pManual };
+enum VoiceMode { vmPoly = 0, vmMono, vmLegato };
+enum GlideMode { gOff = 0, gAlways, gLegato };
+
+// LFO:n tahdistus (iskuina); 0 = vapaa (Hz)
+inline double syncBeats (int idx)
+{
+    static const double b[] = { 0.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0, 3.0, 1.5, 0.75 };
+    return b[std::clamp (idx, 0, 13)];
+}
+inline double delayBeats (int idx)
+{
+    static const double b[] = { 0.25, 1.0 / 3.0, 0.375, 0.5, 2.0 / 3.0, 0.75, 1.0, 4.0 / 3.0, 1.5, 2.0, 4.0 };
+    return b[std::clamp (idx, 0, 10)];
+}
+
+struct OscP
+{
+    float saw = 1.0f, pulse = 0.0f, pwsaw = 0.0f; // aaltojen tasot
+    float pw = 0.0f;       // 0 = kantti / PWM-saha oktaavi ylös, 1 = kapea
+    float pwm = 0.0f;      // modulaation määrä
+    int pwmSrc = pLfo1;
+    int oct = 0;           // -2..+2
+    float semi = 0.0f;     // puolisävelet
+    float fine = 0.0f;     // sentit
+    bool super = false;    // saha -> supersaha (kirjaston kfx::Supersaw, JP-8000-henkinen)
+};
+struct LfoP
+{
+    int shape = lTri;
+    float rate = 5.0f;     // Hz (vapaa)
+    int sync = 0;          // syncBeats-indeksi
+    float delay = 0.0f;    // s
+    bool retrig = true;    // nuotti aloittaa vaiheen alusta (äänikohtainen)
+    float toPitch = 0.0f;  // puolisävelet
+    float toCut = 0.0f;    // oktaavit (±)
+    float toAmp = 0.0f;    // 0..1 tremolo
+};
+struct Adsr { float a = 0.005f, d = 0.4f, s = 0.8f, r = 0.4f; };
+
+struct Params
+{
+    OscP osc[2];
+    bool sync = false;
+    float lvl1 = 1.0f, lvl2 = 0.0f, sub = 0.0f, noise = 0.0f;
+    float ssDet = 0.5f, ssMix = 0.6f;        // supersahan detune ja mix (molemmat DCO:t)
+    bool alias = false;                      // oskillaattorit ilman BLEP-korjausta (lofi, supersaha JP-tilaan)
+    int subOct = 0;                          // 0 = −1 okt, 1 = −2 okt
+    float glide = 0.0f; int glideMode = gOff;
+    float penvAmt = 0.0f, penvTime = 0.3f; int penvDest = 0; // 0 = molemmat, 1 = osc 2
+    float bend = 2.0f, mwVib = 0.5f;         // taivutusalue (st), modulaatiopyörä -> vibrato (st)
+    LfoP lfo[2];
+    int hpf = 1;                             // 0 = bassokorostus, 1 = ohi, 2, 3 = ylipäästö
+    int filterType = fIr3109;
+    float cutoff = 12000.0f, reso = 0.0f, drive = 0.0f, envAmt = 0.0f, keyTrack = 0.5f, velCut = 0.0f, luonne = 0.0f;
+    Adsr env1, env2;
+    float velAmp = 0.5f;
+    int voiceMode = vmPoly, voices = 8, unison = 1;
+    float detune = 0.3f, spread = 0.6f, analog = 0.35f;
+    int distType = 0; float dist = 0.5f, distTone = 0.5f, distMix = 0.0f;
+    int chorus = 0;                          // 0 pois, 1 I, 2 II, 3 I+II
+    float phAmt = 0.0f; int phRate = 2; float phFb = 0.4f;
+    int dlTime = 6, dlMode = 1; float dlFb = 0.35f, dlMix = 0.0f;
+    int rvType = 0; float rvTime = 0.5f, rvMix = 0.0f;   // 0 = Sali, 1 = Levy
+    float volumeDb = 0.0f;
+};
+
+// ---------------------------------------------------------------------------
+struct Rng
+{
+    uint32_t s = 1;
+    void seed (uint32_t x) { s = x * 2654435761u + 0x9E3779B9u; if (s == 0) s = 1; }
+    uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+    double uni() { return (double) (next() >> 8) * (1.0 / 16777216.0); }   // 0..1
+    double bi() { return 2.0 * uni() - 1.0; }                              // -1..1
+};
+
+// ---------------------------------------------------------------------------
+// DCO: aallon muoto (tasot ja pulssin leveys), naiivi arvo vaiheesta ja reunojen BLEP-korjaus.
+struct Shape
+{
+    double a = 1, b = 0, c = 0, pw = 0.5; // saha, pulssi, PWM-saha, pulssin osuus (0.04..0.5)
+    bool raw = false;                      // aliasointi: reunat ilman BLEP-korjausta (lofi)
+    double at (double p) const
+    {
+        const double s = 2.0 * p - 1.0;
+        const double q = (p < pw ? 1.0 : -1.0) - (2.0 * pw - 1.0);   // AC-kytketty pulssi
+        double p2 = p + pw; if (p2 >= 1.0) p2 -= 1.0;
+        return a * s + b * q + c * 0.5 * (s + 2.0 * p2 - 1.0);
+    }
+    // reunat välillä (p0, p1]; tEnd = segmentin lopun etäisyys näytteeseen n
+    void edges (double p0, double p1, double inc, double tEnd, double& before, double& after) const
+    {
+        if (raw) return;
+        auto hit = [&] (double e, double h)
+        {
+            if (h == 0.0) return;
+            for (double ea : { e, e + 1.0 })
+                if (ea > p0 && ea <= p1)
+                {
+                    const double d = std::clamp ((p1 - ea) / inc + tEnd, 0.0, 1.0);
+                    before += 0.5 * h * d * d;
+                    after -= 0.5 * h * (1.0 - d) * (1.0 - d);
+                }
+        };
+        hit (0.0, -2.0 * a + 2.0 * b - c);
+        hit (pw, -2.0 * b);
+        hit (1.0 - pw, -c);
+    }
+};
+
+struct Dco
+{
+    double ph = 0.0, y1 = 0.0;
+    double tick (const Shape& sh, double inc, bool& wrapped, double& dWrap)
+    {
+        const double p0 = ph;
+        double p1 = p0 + inc, bef = 0.0, aft = 0.0;
+        sh.edges (p0, p1, inc, 0.0, bef, aft);
+        wrapped = p1 >= 1.0;
+        if (wrapped) { dWrap = (p1 - 1.0) / inc; p1 -= 1.0; }
+        ph = p1;
+        const double out = y1 + bef;
+        y1 = sh.at (p1) + aft;
+        return out;
+    }
+    // hard sync: isäntä pyörähti dm näytettä ennen näytettä n
+    double tickSync (const Shape& sh, double inc, double dm)
+    {
+        const double p0 = ph, pe = p0 + inc * (1.0 - dm);
+        double bef = 0.0, aft = 0.0;
+        sh.edges (p0, pe, inc, dm, bef, aft);
+        const double h = sh.at (0.0) - sh.at (pe >= 1.0 ? pe - 1.0 : pe);
+        if (! sh.raw)
+        {
+            bef += 0.5 * h * dm * dm;
+            aft -= 0.5 * h * (1.0 - dm) * (1.0 - dm);
+        }
+        const double p1 = inc * dm;
+        sh.edges (0.0, p1, inc, 0.0, bef, aft);
+        ph = p1;
+        const double out = y1 + bef;
+        y1 = sh.at (p1) + aft;
+        return out;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// ADSR: analoginen (attack kohti 1,3:a, decay ja release eksponentiaalisia)
+struct Env
+{
+    enum Stage { Idle, Attack, Decay, Release } st = Idle;
+    double v = 0.0, kA = 0.01, kD = 0.001, kR = 0.001, sus = 0.8;
+    void set (const Adsr& e, double fs, double scale)
+    {
+        auto k = [&] (double t, double div) { return 1.0 - std::exp (-1.0 / (std::max (0.0005, t * scale / div) * fs)); };
+        kA = k (e.a, 1.466); kD = k (e.d, 4.6); kR = k (e.r, 4.6); sus = e.s;
+    }
+    void gateOn() { st = Attack; }
+    void gateOff() { if (st != Idle) st = Release; }
+    double tick()
+    {
+        switch (st)
+        {
+            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; st = Decay; } break;
+            case Decay: v += (sus - v) * kD; break;
+            case Release: v -= v * kR; if (v < 1.0e-5) { v = 0.0; st = Idle; } break;
+            default: break;
+        }
+        return v;
+    }
+};
+
+// ---------------------------------------------------------------------------
+inline double lfoWave (int shape, double ph, double sh)
+{
+    switch (shape)
+    {
+        case lSine: return std::sin (2.0 * kPi * ph);
+        case lTri: return ph < 0.5 ? 4.0 * ph - 1.0 : 3.0 - 4.0 * ph;
+        case lSawUp: return 2.0 * ph - 1.0;
+        case lSawDown: return 1.0 - 2.0 * ph;
+        case lSquare: return ph < 0.5 ? 1.0 : -1.0;
+        default: return sh;
+    }
+}
+
+// Yhden äänen suodin: kaikki kirjaston tyypit yhden valitsimen takana
+struct VoiceFilter
+{
+    kh::ClassicFilter cls;
+    kh::KumiankkaFilter kum;
+    kh::VillapaitaFilter vil;
+    kh::KatkarapuFilter kat;
+    kh::AvaruusradioFilter ar;
+    int type = -1;
+
+    static int classicOf (int t)
+    {
+        static const int m[] = { kh::cIr3109, kh::cMoog, kh::cSem, kh::cMs20, kh::cPolivoks, kh::cWasp,
+                                 kh::cSteiner, kh::cVcs3, kh::cZPlane, kh::cSerge };
+        return t >= 0 && t <= fSerge ? m[t] : -1;
+    }
+    // tasot karkeasti samoiksi (mitattu sahalla, reso 0,3, cutoff 1,2 kHz; tests/engine_test.cpp)
+    static double gain (int t)
+    {
+        static const double g[fCount] = { 1.0, 1.0, 0.63, 0.6, 0.6, 0.575, 0.575, 2.3, 0.53, 2.0,
+                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0 };
+        return g[std::clamp (t, 0, fCount - 1)];
+    }
+    void prepare (double fs, uint32_t seed)
+    {
+        cls.prepare (fs, seed);
+        kum.prepare (fs); vil.prepare (fs); kat.prepare (fs);
+        ar.prepare (fs); ar.setSeed (seed); ar.setRadio (0.0); ar.setRate (5.0);
+        type = -1;
+    }
+    void setType (int t)
+    {
+        if (t == type) return;
+        type = t;
+        if (classicOf (t) >= 0) { cls.setType (classicOf (t)); cls.reset(); }
+        else if (t == fKumiankka) kum.reset();
+        else if (t == fVillapaita) vil.reset();
+        else if (t == fAvaruusradio) ar.reset();
+        else kat.reset();
+    }
+    void reset() { const int t = type; type = -1; setType (t); }
+    void set (double c, double reso, double drive, double luonne, double analog)
+    {
+        switch (type)
+        {
+            case fKumiankka: kum.set (c, reso, drive); break;
+            case fVillapaita: vil.setAcid (luonne); vil.set (c, reso, 0.35 + 0.65 * drive); break;
+            case fKatkarapuLP: case fKatkarapuBP: case fKatkarapuHP: kat.set (c, reso, drive); break;
+            case fAvaruusradio:
+            {
+                // cutoff valitsee vokaalin (a ... u), Luonne = mutina, Drive = huono kuuluvuus
+                const double v = std::clamp (std::log2 (c / 150.0) / std::log2 (8000.0 / 150.0), 0.0, 1.0);
+                ar.setVowel (1.0 - v); ar.setSharpness (reso); ar.setBabble (luonne); ar.setRadio (drive);
+                break;
+            }
+            default:
+                cls.set (c, type == fSerge ? 0.7 * reso : reso, drive, 0, luonne, analog);
+                break;
+        }
+    }
+    double process (float x)
+    {
+        const double g = gain (type);
+        switch (type)
+        {
+            case fKumiankka: return g * kum.process (x);
+            case fVillapaita: return g * vil.process (x);
+            case fKatkarapuLP: return g * kat.process (x).lp;
+            case fKatkarapuBP: return g * kat.process (x).bp;
+            case fKatkarapuHP: return g * kat.process (x).hp;
+            case fAvaruusradio: return g * ar.process (x);
+            default: return g * cls.process (x);
+        }
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Ohjausnopeudella (8 näytteen välein) lasketut globaalit tiedot äänille
+struct Ctx
+{
+    const Params* p = nullptr;
+    double fs = 48000.0;
+    double bendSt = 0.0, modWheel = 0.0, bpm = 120.0;
+    const double* glfo[2] {};    // globaalit (ei-retrig) LFO-arvot ohjausaskelittain
+    int nSteps = 1;
+};
+
+class Voice
+{
+public:
+    static constexpr int kMaxUni = 7, kCtl = 8;
+
+    void prepare (double sampleRate, int index)
+    {
+        fs = sampleRate;
+        idx = index;
+        rng.seed ((uint32_t) (index * 7919 + 17));
+        // äänikortti: pysyvät yksilölliset poikkeamat
+        cardTune = rng.bi(); cardCut = rng.bi(); cardEnv = rng.bi(); cardPw = rng.bi();
+        for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
+        for (int o = 0; o < 2; ++o)
+            for (int k = 0; k < kMaxUni; ++k) ss[o][k].reset ((uint32_t) (index * 97 + o * 31 + k * 7 + 5));
+        subO.ph = rng.uni();
+        filt[0].prepare (fs, (uint32_t) (index * 2 + 1));
+        filt[1].prepare (fs, (uint32_t) (index * 2 + 2));
+        hpL.reset(); hpR.reset();
+        env1 = {}; env2 = {};
+        state = Off;
+    }
+
+    bool isOff() const { return state == Off; }
+    bool isHeld() const { return state == On && ! released; }
+    bool isReleased() const { return state == On && released; }
+    bool isFading() const { return state == Fading; }
+    int note() const { return curNote; }
+    double level() const { return env2.v; }
+    long age() const { return startedAt; }
+    bool sustained = false;
+
+    void start (int note_, float vel, double fromPitch, bool glide, bool retrigger, long stamp, const Params& p)
+    {
+        const bool wasOn = state == On;
+        curNote = note_;
+        target = note_;
+        pitch = glide && p.glide > 0.0005f ? fromPitch : (double) note_;
+        velocity = vel;
+        released = false;
+        sustained = false;
+        startedAt = stamp;
+        state = On;
+        fade = 1.0;
+        if (retrigger || ! wasOn)
+        {
+            env1.gateOn(); env2.gateOn();
+            penv = 1.0;
+            lfoT = 0.0;
+            for (int i = 0; i < 2; ++i) if (p.lfo[i].retrig) { lfoPh[i] = 0.0; lfoSh[i] = rng.bi(); }
+        }
+        if (! wasOn) { filt[0].reset(); filt[1].reset(); y1L = y1R = 0; }
+        ctr = 0;
+    }
+    // legato: sävel vaihtuu, verhokäyrät jatkavat
+    void legatoTo (int note_, bool glide, const Params& p)
+    {
+        curNote = note_; target = note_;
+        if (! (glide && p.glide > 0.0005f)) pitch = note_;
+        released = false;
+    }
+    void release() { released = true; env1.gateOff(); env2.gateOff(); }
+    void steal() { if (state == On) { state = Fading; } }
+    void kill() { state = Off; env1 = {}; env2 = {}; }
+
+    // lisää äänen L:ään ja R:ään
+    void render (float* L, float* R, int n, const Ctx& c)
+    {
+        if (state == Off) return;
+        const Params& p = *c.p;
+        const int uni = std::clamp (p.unison, 1, kMaxUni);
+        const bool stereo = uni > 1 && p.spread > 0.01f;
+        const double kFade = std::exp (-1.0 / (0.004 * fs));
+        const int ft = std::clamp (p.filterType, 0, fCount - 1);
+        filt[0].setType (ft); filt[1].setType (ft);
+        const double an = p.analog;
+        env1.set (p.env1, fs, 1.0 + 0.12 * an * cardEnv);
+        env2.set (p.env2, fs, 1.0 - 0.10 * an * cardEnv);
+        const double velAmp = 1.0 - p.velAmp * (1.0 - velocity);
+        const double uniNorm = 1.0 / std::sqrt ((double) uni);
+        const double lvl1 = p.lvl1, lvl2 = p.lvl2, subL = p.sub, noiseL = p.noise;
+        setupHpf (p.hpf);
+
+        // kerrosten panorointi
+        double gl[kMaxUni], gr[kMaxUni];
+        for (int k = 0; k < uni; ++k)
+        {
+            const double o = uni > 1 ? 2.0 * k / (uni - 1) - 1.0 : 0.0;
+            const double th = (0.5 + 0.5 * p.spread * o) * 0.5 * kPi;
+            gl[k] = std::cos (th) * std::sqrt (2.0);
+            gr[k] = std::sin (th) * std::sqrt (2.0);
+        }
+
+        for (int i = 0; i < n; ++i)
+        {
+            if (ctr == 0) control (c, std::min (i / kCtl, c.nSteps - 1), uni);
+            ctr = (ctr + 1) % kCtl;
+
+            const double e1 = env1.tick();
+            const double e2 = env2.tick();
+            envNow1 = e1;
+            if (state == Fading) { fade *= kFade; if (fade < 1.0e-4) { kill(); return; } }
+            else if (env2.st == Env::Idle && released) { kill(); return; }
+
+            double sL = 0.0, sR = 0.0;
+            for (int k = 0; k < uni; ++k)
+            {
+                bool w; double dw = 0.0;
+                double o1 = osc[0][k].tick (sh[0], inc[0][k], w, dw);
+                double o2;
+                const bool syncNow = p.sync && w;
+                if (syncNow) o2 = osc[1][k].tickSync (sh[1], inc[1][k], dw);
+                else { bool w2; double d2; o2 = osc[1][k].tick (sh[1], inc[1][k], w2, d2); }
+                if (superL[0] > 0.0) o1 += superL[0] * ss[0][k].tick (inc[0][k]);
+                if (superL[1] > 0.0) o2 += superL[1] * ss[1][k].tick (inc[1][k], syncNow ? dw : -1.0);
+                const double m = lvl1 * o1 + lvl2 * o2;
+                if (stereo) { sL += gl[k] * m; sR += gr[k] * m; }
+                else sL += m;
+            }
+            sL *= uniNorm; sR *= uniNorm;
+            bool ws; double ds;
+            const double so = subL > 0.0 ? subL * subO.tick (subShape, subInc, ws, ds) : 0.0;
+            const double no = noiseL > 0.0 ? noiseL * rng.bi() : 0.0;
+            const double common = so + no;
+            double xL = 0.5 * (sL + common);
+            double xR = 0.5 * (sR + common);
+
+            xL = hpf (hpL, xL);
+            double yL = filt[0].process ((float) xL), yR;
+            if (stereo) { xR = hpf (hpR, xR); yR = filt[1].process ((float) xR); }
+            else yR = yL;
+
+            const double amp = e2 * velAmp * trem * fade;
+            L[i] += (float) (yL * amp);
+            R[i] += (float) (yR * amp);
+        }
+    }
+
+private:
+    enum State { Off, On, Fading } state = Off;
+    double fs = 48000.0;
+    int idx = 0;
+    Rng rng;
+    double cardTune = 0, cardCut = 0, cardEnv = 0, cardPw = 0;
+    std::array<std::array<Dco, kMaxUni>, 2> osc {};
+    kfx::Supersaw ss[2][kMaxUni];
+    double superL[2] {};   // supersahan taso (0 = pois)
+    Dco subO;
+    Shape sh[2], subShape { 0, 1, 0, 0.5 };
+    double inc[2][kMaxUni] {};
+    double subInc = 0.0;
+    VoiceFilter filt[2];
+    Env env1, env2;
+    double envNow1 = 0.0;
+    int curNote = 60;
+    double target = 60, pitch = 60, velocity = 1.0, penv = 0.0, lfoT = 0.0, fade = 1.0, trem = 1.0;
+    double lfoPh[2] {}, lfoSh[2] {};
+    double drift[2] {}, driftT[2] {};
+    int driftN = 0;
+    bool released = false;
+    long startedAt = 0;
+    int ctr = 0;
+    double y1L = 0, y1R = 0;
+
+    // HPF: Junon 4 asentoa (0 = bassokorostus, 1 = ohi, 2 = 240 Hz, 3 = 720 Hz)
+    struct OnePole { double z = 0; void reset() { z = 0; } };
+    OnePole hpL, hpR;
+    int hpfMode = 1;
+    double hpA = 0.0;
+    void setupHpf (int m)
+    {
+        hpfMode = std::clamp (m, 0, 3);
+        const double fc = hpfMode == 0 ? 110.0 : hpfMode == 2 ? 240.0 : 720.0;
+        hpA = 1.0 - std::exp (-2.0 * kPi * fc / fs);
+    }
+    double hpf (OnePole& s, double x)
+    {
+        if (hpfMode == 1) return x;
+        s.z += (x - s.z) * hpA;          // alipäästö
+        if (hpfMode == 0) return x + 0.7 * s.z;   // bassokorostus (~+4,6 dB alhaalla)
+        return x - s.z;
+    }
+
+    void control (const Ctx& c, int step, int uni)
+    {
+        const Params& p = *c.p;
+        const double dtc = kCtl / fs;
+        const double an = p.analog;
+
+        // glide (RC-tyylinen) ja pitch-envelope
+        if (p.glide > 0.0005f) pitch += (target - pitch) * (1.0 - std::exp (-dtc / (p.glide / 3.0)));
+        else pitch = target;
+        penv *= std::exp (-dtc / std::max (0.005, (double) p.penvTime / 4.6));
+
+        // oskillaattorien hidas ryömintä
+        if (--driftN <= 0)
+        {
+            driftT[0] = rng.bi(); driftT[1] = rng.bi();
+            driftN = (int) ((0.4 + 1.2 * rng.uni()) * fs / kCtl);
+        }
+        for (int i = 0; i < 2; ++i) drift[i] += (driftT[i] - drift[i]) * (dtc / 0.8);
+
+        // LFO:t
+        lfoT += dtc;
+        double lv[2];
+        for (int i = 0; i < 2; ++i)
+        {
+            const LfoP& l = p.lfo[i];
+            if (l.retrig)
+            {
+                const double beats = syncBeats (l.sync);
+                const double hz = beats > 0.0 ? c.bpm / 60.0 / beats : (double) l.rate;
+                lfoPh[i] += hz * dtc;
+                if (lfoPh[i] >= 1.0) { lfoPh[i] -= std::floor (lfoPh[i]); lfoSh[i] = rng.bi(); }
+                lv[i] = lfoWave (l.shape, lfoPh[i], lfoSh[i]);
+            }
+            else lv[i] = c.glfo[i][step];
+            if (l.delay > 0.001f)
+                lv[i] *= std::clamp ((lfoT - 0.5 * l.delay) / (0.5 * l.delay), 0.0, 1.0);
+        }
+
+        // sävel
+        const double vib = lv[0] * (p.lfo[0].toPitch + c.modWheel * p.mwVib) + lv[1] * p.lfo[1].toPitch;
+        const double base = pitch + c.bendSt + vib + an * (0.06 * cardTune);
+        const double pe = p.penvAmt * penv;
+        for (int o = 0; o < 2; ++o)
+        {
+            const OscP& op = p.osc[o];
+            double st = base + 12.0 * op.oct + op.semi + 0.01 * op.fine + an * 0.05 * drift[o];
+            if (o == 1 || p.penvDest == 0) st += pe;
+            const double f = 440.0 * std::exp2 ((st - 69.0) / 12.0);
+            for (int k = 0; k < uni; ++k)
+            {
+                const double off = uni > 1 ? (2.0 * k / (uni - 1) - 1.0) : 0.0;
+                // detune: 0..1 -> enintään ±50 senttiä, kerrokset hieman epätasaisesti kuten supersahassa
+                const double cents = 50.0 * p.detune * p.detune * off * (1.0 + 0.08 * (k & 1 ? 1 : -1) * std::abs (off));
+                inc[o][k] = std::min (0.45, f * std::exp2 (cents / 1200.0) / fs);
+            }
+            // pulssin leveys
+            double mod = 0.0;
+            switch (op.pwmSrc)
+            {
+                case pLfo1: mod = 0.5 * (lv[0] + 1.0); break;
+                case pLfo2: mod = 0.5 * (lv[1] + 1.0); break;
+                case pEnv1: mod = envNow1; break;
+                default: break;
+            }
+            const double w = std::clamp (op.pw + op.pwm * mod + 0.02 * an * cardPw, 0.0, 0.92);
+            sh[o].a = op.super ? 0.0 : op.saw; sh[o].b = op.pulse; sh[o].c = op.pwsaw;
+            sh[o].raw = p.alias;
+            subShape.raw = p.alias;
+            superL[o] = op.super ? 1.15 * op.saw : 0.0;
+            if (op.super)
+                for (int k = 0; k < uni; ++k) { ss[o][k].set (p.ssDet, p.ssMix); ss[o][k].setAliasing (p.alias); }
+            sh[o].pw = 0.5 - 0.46 * w;
+            if (o == 0)
+                subInc = std::min (0.45, f / (p.subOct ? 4.0 : 2.0) / fs);
+        }
+
+        // suodin
+        const double kt = p.keyTrack * (pitch - 60.0) / 12.0;
+        const double envOct = 7.0 * p.envAmt * envNow1;
+        const double velOct = 3.0 * p.velCut * (velocity - 0.5);
+        const double lfoOct = lv[0] * p.lfo[0].toCut + lv[1] * p.lfo[1].toCut;
+        const double anOct = an * 0.12 * cardCut;
+        const double cut = std::clamp (p.cutoff * std::exp2 (kt + envOct + velOct + lfoOct + anOct), 20.0, 20000.0);
+        filt[0].set (cut, p.reso, p.drive, p.luonne, an);
+        if (uni > 1 && p.spread > 0.01f) filt[1].set (cut * (1.0 + 0.01 * an), p.reso, p.drive, p.luonne, an);
+
+        // tremolo
+        trem = 1.0;
+        for (int i = 0; i < 2; ++i) trem *= 1.0 - p.lfo[i].toAmp * 0.5 * (1.0 - lv[i]);
+    }
+};
+
+// ---------------------------------------------------------------------------
+class Engine
+{
+public:
+    static constexpr int kPool = 24, kMaxVoices = 16;
+    static constexpr double kMaster = 0.8;
+
+    void prepare (double sampleRate)
+    {
+        fs = sampleRate;
+        for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i);
+        for (auto& d : dist) d.prepare (fs);
+        chorus.prepare (fs);
+        for (auto& ph : phaser) ph.prepare (fs);
+        delay.prepare (fs, 6.0);
+        sali.prepare (fs, 11);
+        levy.prepare (fs, 12);
+        grng.seed (99);
+        glfoPh[0] = glfoPh[1] = 0.0;
+        glfoSh[0] = glfoSh[1] = 0.0;
+        allNotesOff (true);
+        applyFx();
+    }
+    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency(); }
+
+    void setParams (const Params& np)
+    {
+        if (np.voiceMode != p.voiceMode) allNotesOff (false);
+        p = np;
+        applyFx();
+    }
+    void setTransport (double bpm_, double ppq_, bool playing_)
+    {
+        bpm = bpm_ > 1.0 ? bpm_ : 120.0;
+        playing = playing_;
+        if (playing_) ppq = ppq_;
+    }
+    void pitchBend (double norm) { bendNorm = std::clamp (norm, -1.0, 1.0); }
+    void modWheel (double v) { mw = std::clamp (v, 0.0, 1.0); }
+
+    void sustainPedal (bool down)
+    {
+        sus = down;
+        if (! down)
+            for (auto& v : voices)
+                if (v.sustained) { v.sustained = false; v.release(); }
+    }
+
+    void noteOn (int note, float vel)
+    {
+        ++stamp;
+        const bool anyHeld = nHeld > 0;
+        const double from = lastPitch < 0 ? note : lastPitch;
+        const bool glide = p.glideMode == gAlways || (p.glideMode == gLegato && anyHeld);
+        push (note);
+        lastPitch = note;
+
+        if (p.voiceMode != vmPoly)
+        {
+            Voice& v = voices[0];
+            const bool legato = p.voiceMode == vmLegato && anyHeld && v.isHeld();
+            if (legato) v.legatoTo (note, glide, p);
+            else v.start (note, vel, from, glide, true, stamp, p);
+            return;
+        }
+
+        // sama nuotti soi jo -> sama ääni (ei kasaudu)
+        for (auto& v : voices)
+            if (! v.isOff() && ! v.isFading() && v.note() == note) { v.start (note, vel, from, glide, true, stamp, p); return; }
+
+        const int limit = std::clamp (p.voices, 1, kMaxVoices);
+        int active = 0;
+        for (auto& v : voices) if (! v.isOff() && ! v.isFading()) ++active;
+        if (active >= limit)
+        {
+            // varastetaan: ensin hiljaisin vapautettu, muuten vanhin pohjassa oleva
+            Voice* victim = nullptr;
+            for (auto& v : voices)
+                if (v.isReleased() && (! victim || v.level() < victim->level())) victim = &v;
+            if (! victim)
+                for (auto& v : voices)
+                    if (v.isHeld() && (! victim || v.age() < victim->age())) victim = &v;
+            if (victim) victim->steal();
+        }
+        // vapaa äänipaikka kiertävässä järjestyksessä (eri äänikortit vuorotellen)
+        Voice* slot = nullptr;
+        for (int k = 0; k < kPool && ! slot; ++k)
+        {
+            Voice& v = voices[(size_t) ((rr + k) % kPool)];
+            if (v.isOff()) { slot = &v; rr = (rr + k + 1) % kPool; }
+        }
+        if (! slot)
+            for (auto& v : voices) if (v.isFading()) { v.kill(); slot = &v; break; }
+        if (slot) slot->start (note, vel, from, glide, true, stamp, p);
+    }
+
+    void noteOff (int note)
+    {
+        remove (note);
+        if (p.voiceMode != vmPoly)
+        {
+            Voice& v = voices[0];
+            if (v.note() != note) return;
+            if (nHeld > 0)
+            {
+                const int back = held[(size_t) nHeld - 1];
+                const bool glide = p.glideMode != gOff;
+                if (p.voiceMode == vmLegato) v.legatoTo (back, glide, p);
+                else v.start (back, 0.8f, v.note(), glide, true, ++stamp, p);
+                lastPitch = back;
+            }
+            else if (sus) v.sustained = true;
+            else v.release();
+            return;
+        }
+        for (auto& v : voices)
+            if (v.isHeld() && v.note() == note)
+            {
+                if (sus) v.sustained = true;
+                else v.release();
+            }
+    }
+
+    void allNotesOff (bool hard)
+    {
+        nHeld = 0;
+        for (auto& v : voices)
+        {
+            v.sustained = false;
+            if (hard) v.kill(); else v.release();
+        }
+        if (hard)
+        {
+            chorus.prepare (fs);
+            delay.reset(); sali.reset(); levy.reset();
+        }
+    }
+
+    void render (float* L, float* R, int n)
+    {
+        // globaalit LFO:t ohjausaskelittain (vapaa vaihe tai tahdistettuna isännän ppq:sta)
+        const int steps = n / Voice::kCtl + 2;
+        for (int i = 0; i < 2; ++i)
+        {
+            if ((int) glfo[i].size() < steps) glfo[i].resize ((size_t) steps);
+            const LfoP& l = p.lfo[i];
+            const double beats = syncBeats (l.sync);
+            const double hz = beats > 0.0 ? bpm / 60.0 / beats : (double) l.rate;
+            if (beats > 0.0 && playing) glfoPh[i] = ppq / beats - std::floor (ppq / beats);
+            for (int s = 0; s < steps; ++s)
+            {
+                glfo[i][(size_t) s] = lfoWave (l.shape, glfoPh[i], glfoSh[i]);
+                if (s * Voice::kCtl < n)
+                {
+                    glfoPh[i] += hz * Voice::kCtl / fs;
+                    if (glfoPh[i] >= 1.0) { glfoPh[i] -= std::floor (glfoPh[i]); glfoSh[i] = grng.bi(); }
+                }
+            }
+        }
+        Ctx c;
+        c.p = &p; c.fs = fs; c.bpm = bpm;
+        c.bendSt = bendNorm * p.bend;
+        c.modWheel = mw;
+        c.glfo[0] = glfo[0].data(); c.glfo[1] = glfo[1].data();
+
+        c.nSteps = steps;
+        for (auto& v : voices) v.render (L, R, n, c);
+
+        const double vol = kMaster * std::pow (10.0, p.volumeDb / 20.0);
+        const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f;
+        const double dPpq = bpm / 60.0 / fs;
+        const double phOff = 0.25 * kfx::phaserQuarters (p.phRate);
+        for (int i = 0; i < n; ++i)
+        {
+            float l = L[i], r = R[i];
+            if (doDist) { l = dist[0].process (l); r = dist[1].process (r); }
+            chorus.process (l, r);
+            if (doPh)
+            {
+                l = (float) phaser[0].process (l, ppq);
+                r = (float) phaser[1].process (r, ppq + phOff);
+            }
+            if (doDl) delay.process (l, r);
+            if (doRv) { if (p.rvType == 0) sali.process (l, r); else levy.process (l, r); }
+            ppq += dPpq;
+            L[i] = (float) (l * vol);
+            R[i] = (float) (r * vol);
+        }
+    }
+
+    int activeVoices() const
+    {
+        int a = 0;
+        for (auto& v : voices) if (! v.isOff()) ++a;
+        return a;
+    }
+
+private:
+    double fs = 48000.0, bpm = 120.0, ppq = 0.0, bendNorm = 0.0, mw = 0.0;
+    bool playing = false, sus = false;
+    Params p;
+    std::array<Voice, kPool> voices;
+    int rr = 0;
+    long stamp = 0;
+    double lastPitch = -1.0;
+    std::array<int, 32> held {};
+    int nHeld = 0;
+    std::vector<double> glfo[2];
+    double glfoPh[2] {}, glfoSh[2] {};
+    Rng grng;
+
+    kfx::Dist dist[2];
+    kfx::JunoChorus chorus;
+    kfx::Phaser phaser[2];
+    kfx::Perusviive delay;
+    kfx::Sali sali;
+    kfx::Levy levy;
+
+    void applyFx()
+    {
+        for (auto& d : dist) d.set (p.dist, p.distTone, p.distMix, p.distType, 800.0, 0.0);
+        chorus.setMode (p.chorus);
+        for (auto& ph : phaser) ph.set (p.phAmt, p.phRate, p.phFb);
+        delay.set (std::min (5.9, kfx::beatsToSeconds (bpm, delayBeats (p.dlTime))), 1.0, p.dlFb, p.dlMix);
+        delay.setMode (p.dlMode);
+        delay.setFilters (120.0, 7000.0);
+        const double t = p.rvTime;
+        sali.set (0.35 + 0.6 * t, 0.5 + 11.5 * t * t, 0.55, 0.8, 0.35, 1.0, 0.35, p.rvMix);
+        levy.set (0.3 + 0.6 * t, 0.3 + 0.68 * t, 0.35, 0.9, 0.75, 0.35, p.rvMix);
+    }
+
+    void push (int note)
+    {
+        remove (note);
+        if (nHeld == (int) held.size()) { std::rotate (held.begin(), held.begin() + 1, held.end()); --nHeld; }
+        held[(size_t) nHeld++] = note;
+    }
+    void remove (int note)
+    {
+        for (int i = 0; i < nHeld; ++i)
+            if (held[(size_t) i] == note)
+            {
+                for (int j = i; j < nHeld - 1; ++j) held[(size_t) j] = held[(size_t) j + 1];
+                --nHeld;
+                return;
+            }
+    }
+};
+} // namespace jp

@@ -1,0 +1,111 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <map>
+#include "PluginProcessor.h"
+#include "ui/Tooltip.h"
+
+// Juno-106/60-henkinen ulkoasu: mustat paneelit, väriraidat osioiden päällä, pystyliukusäätimet
+// asteikkoineen, LED-napit ja punainen LCD-näyttö.
+class JuniperLook : public juce::LookAndFeel_V4
+{
+public:
+    JuniperLook();
+    void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos, float maxPos,
+                           juce::Slider::SliderStyle, juce::Slider&) override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+    juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::Font getPopupMenuFont() override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    juce::Rectangle<int> getTooltipBounds (const juce::String& t, juce::Point<int> p, juce::Rectangle<int> a) override
+        { return kh::ui::tooltipBounds (t, p, a); }
+    void drawTooltip (juce::Graphics& g, const juce::String& t, int w, int h) override { kh::ui::drawTooltip (*this, g, t, w, h); }
+};
+
+// Valintaparametri Juno-nappeina (LED napin yläpuolella). Tilat:
+//   normaali: yksi nappi per valinta, aktiivisen LED palaa
+//   toggle:   yksi nappi, joka vaihtaa 0/1
+//   bits:     kaksi nappia, joiden yhdistelmä on arvo (Junon chorus I / II)
+class ChoiceButtons : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    enum Mode { Normal, Toggle, Bits };
+    ChoiceButtons (juce::RangedAudioParameter& p, juce::StringArray labels, Mode m = Normal);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    int preferredWidth() const;
+    int buttonWidth = 26;
+
+private:
+    juce::RangedAudioParameter& param;
+    juce::StringArray labels;
+    Mode mode;
+    int value = 0;
+    juce::ParameterAttachment att;
+    juce::Rectangle<int> buttonRect (int i) const;
+};
+
+class JuniperEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit JuniperEditor (JuniperProcessor&);
+    ~JuniperEditor() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    struct Content : public juce::Component
+    {
+        JuniperEditor* owner = nullptr;
+        void paint (juce::Graphics& g) override { owner->paintContent (g); }
+    };
+    struct Fader
+    {
+        juce::Slider slider;
+        juce::String label;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
+    };
+    struct StripItem
+    {
+        juce::Component* comp;
+        juce::String caption;
+        int width;
+    };
+    struct Section
+    {
+        juce::String title;
+        juce::Colour colour;
+        std::vector<Fader*> faders;
+        std::vector<StripItem> strip;
+        juce::Rectangle<int> bounds;
+        int minWidth() const;
+    };
+
+    void timerCallback() override;
+    void paintContent (juce::Graphics&);
+    Fader* fader (const char* pid, const char* label, juce::Colour c);
+    juce::ComboBox* combo (const char* pid, int width = 0);
+    ChoiceButtons* buttons (const char* pid, juce::StringArray labels, int bw = 26, ChoiceButtons::Mode m = ChoiceButtons::Normal);
+    Section& section (int row, const char* title, juce::Colour c);
+    void layoutContent();
+    void setTooltips();
+    void syncPresetBox();
+
+    JuniperProcessor& proc;
+    JuniperLook look;
+    Content content;
+    std::vector<std::unique_ptr<Fader>> faders;
+    std::vector<std::unique_ptr<juce::ComboBox>> combos;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> comboAtts;
+    std::vector<std::unique_ptr<ChoiceButtons>> buttonGroups;
+    std::map<juce::String, juce::Component*> byId;
+    std::vector<Section> rows[2];
+
+    juce::ComboBox presetBox;
+    juce::TextButton prevPreset { "<" }, nextPreset { ">" };
+    juce::TooltipWindow tooltips { this, 600 };
+    int lastProgramStamp = -1, lit = 0;
+    int contentW = 1600, contentH = 660;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (JuniperEditor)
+};

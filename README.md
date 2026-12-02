@@ -1,0 +1,133 @@
+# Juniper
+
+Polyfoninen VA-syntikka (VST3 + Standalone, Windows) Junon hengessä: kaksi Juno-tyylistä DCO:ta, sub, sync,
+PWM, kaksi LFO:ta, kaikki [kirjaston](https://github.com/s2000591/kirjasto) suotimet ja perusefektit sekä
+säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit myös.
+
+Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
+Kloonaa `git clone --recursive`.
+
+![Juniper](docs/ui.png)
+
+## Ääniketju
+
+DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin → VCA → särö → Juno-chorus → phaser → delay → kaiku → turvaketju
+
+| Osa | Säätimet | Huom. |
+|---|---|---|
+| DCO 1 ja 2 | Saha, Pulssi, Tupla, Leveys, PWM, PWM-lähde, Oktaavi 32'–2', Vire, Hieno | Aallot sekoitetaan tasoilla kuten Junossa kytkimillä. **Tupla** = Alpha Junon PWM-saha: kaksi sahaa, joiden välimatka seuraa leveyttä (leveys 0 = oktaavi ylös). PWM:llä se sahaa ja kuoroilee, ja siitä syntyy hooverin pinta. Kaikki reunat ja sync-hypyt ovat PolyBLEP-korjattuja |
+| Supersaha | SAHA/SUPER kummassakin DCO:ssa, S-DET ja S-MIX mikserissä | Kirjaston `kfx::Supersaw`: JP-8000-henkinen 7 sahan supersaha (Szabon suhteet ja tasokäyrät, JP:n detune-käyrä, vapaat vaiheet). Korvaa DCO:n sahan, ja sahan taso säätää sen voimakkuutta. Toimii myös unisonin ja syncin kanssa |
+| Sync | päälle/pois | DCO 2 synkronoituu DCO 1:een. Pitch-envelope kohteella "2" tekee klassiset sync-pyyhkäisyt |
+| Mikseri | DCO 1, DCO 2, Sub (−1 / −2 okt), Kohina, S-DET, S-MIX, ALIAS | **ALIAS** poistaa oskillaattorien kaistarajauksen: korkeat yläsävelet laskostuvat (lofi-kiilto), ja supersaha menee JP-8000-tilaan (naiivit sahat ja ylipäästö perustaajuudella kuten alkuperäisessä) |
+| Sävel | Glide (Pois / Aina / Legato), Pitch-env (määrä ±48 st, aika, kohde), Bend-alue, Modpyörä → vibrato | |
+| LFO 1 ja 2 | Muoto (sini, kolmio, sahat, kantti, S&H), Nopeus tai tahti, Viive (Junon LFO delay), Vaihe (vapaa / nuotti), → sävel, → cutoff, → taso | Vapaa = yksi yhteinen LFO kaikille äänille, Nuotti = jokaisella äänellä oma, joka alkaa nuotin alussa |
+| HPF | 0–3 | Junon kytkin: 0 = bassokorostus, 1 = ohi, 2 ja 3 ohentavat |
+| Suodin | Tyyppi, Cutoff, Reso, Drive, Env (±), Seuranta, Velocity, Luonne | Tyypit: IR3109 (Juno), Moog, SEM, MS-20, Polivoks, Wasp, Steiner-Parker, VCS3, Z-plane, Serge VCFQ, Kumiankka (303), Villapaita, Katkarapu LP/BP/HP, Avaruusradio. **Luonne** = SEM:n LP-lovi-HP, Z-planen morph, Villapaidan acid, Avaruusradion mutina. Avaruusradiossa cutoff valitsee vokaalin ja Drive heikentää kuuluvuutta |
+| ENV 1 | ADSR | Suotimelle ja PWM:lle |
+| ENV 2 / VCA | ADSR, Velocity | |
+| Äänet | Tila (Poly / Mono / Legato), Ääniä 1–16, Unison 1–7, Detune, Leveys, Analog | Varastetut äänet häivytetään 4 ms:ssä (ei naksausta). Sustain-pedaali toimii |
+| Särö | Tyyppi (kirjaston pedaalimallit), Särö, Sävy, Mix | |
+| Chorus | I, II, I+II | Kirjaston `kfx::JunoChorus`, Juno-60:n BBD-chorus: I 0,51 Hz, II 0,86 Hz, molemmat yhdessä 9,75 Hz:n värinä |
+| Phaser | Määrä, Nopeus (tempo), Feedback | |
+| Delay | Aika (tempo), Tila (stereo / ping-pong / ristiin), Feedback, Mix | |
+| Kaiku | Sali / Levy, Pituus, Mix | |
+
+**Analogisuus** (0 = digitaalisen tarkka): jokaisella 24 äänipaikalla on oma pysyvä "äänikortti" (pieni virityksen,
+cutoffin, verhojen ja pulssin leveyden poikkeama), ja nuotit kiertävät äänipaikkojen läpi kuten oikeassa
+polysyntikassa. Lisäksi oskillaattorit ryömivät hitaasti ja suotimissa on komponenttihajontaa.
+
+Modulaatiopyörä lisää LFO 1:n vibratoa, pitch bend toimii, ja sustain-pedaali (CC64) pitää äänet soimassa.
+
+## Presetit
+
+Näytteet on renderöity moottorista (`tests/engine_test.cpp`), ja tasot on normalisoitu karkeasti samoiksi.
+
+| # | Nimi | Näyte |
+|---|---|---|
+| 1 | Init | [`p00_init.mp3`](samples/p00_init.mp3) |
+| 2 | Hoover | [`p01_hoover.mp3`](samples/p01_hoover.mp3) |
+| 3 | Hoover tumma | [`p02_hoover_tumma.mp3`](samples/p02_hoover_tumma.mp3) |
+| 4 | Hoover-kuoro | [`p03_hoover_kuoro.mp3`](samples/p03_hoover_kuoro.mp3) |
+| 5 | Hoover-basso | [`p04_hoover_basso.mp3`](samples/p04_hoover_basso.mp3) |
+| 6 | Juno-padi | [`p05_juno_padi.mp3`](samples/p05_juno_padi.mp3) |
+| 7 | Lämmin matto | [`p06_lammin_matto.mp3`](samples/p06_lammin_matto.mp3) |
+| 8 | Jousisto | [`p07_jousisto.mp3`](samples/p07_jousisto.mp3) |
+| 9 | Analogijouset | [`p08_analogijouset.mp3`](samples/p08_analogijouset.mp3) |
+| 10 | Unison-padi | [`p09_unison_padi.mp3`](samples/p09_unison_padi.mp3) |
+| 11 | Hengittävä PWM | [`p10_hengittava_pwm.mp3`](samples/p10_hengittava_pwm.mp3) |
+| 12 | Pakkasmatto | [`p11_pakkasmatto.mp3`](samples/p11_pakkasmatto.mp3) |
+| 13 | Talviyö | [`p12_talviyo.mp3`](samples/p12_talviyo.mp3) |
+| 14 | Lasipadi | [`p13_lasipadi.mp3`](samples/p13_lasipadi.mp3) |
+| 15 | Z-plane-kuoro | [`p14_z_plane_kuoro.mp3`](samples/p14_z_plane_kuoro.mp3) |
+| 16 | Kuiskaava padi | [`p15_kuiskaava_padi.mp3`](samples/p15_kuiskaava_padi.mp3) |
+| 17 | Pimeä drone | [`p16_pimea_drone.mp3`](samples/p16_pimea_drone.mp3) |
+| 18 | Goa-padi | [`p17_goa_padi.mp3`](samples/p17_goa_padi.mp3) |
+| 19 | Trancegate-padi | [`p18_trancegate_padi.mp3`](samples/p18_trancegate_padi.mp3) |
+| 20 | SEM-pyyhkäisy | [`p19_sem_pyyhkaisy.mp3`](samples/p19_sem_pyyhkaisy.mp3) |
+| 21 | Muistojen tausta | [`p20_muistojen_tausta.mp3`](samples/p20_muistojen_tausta.mp3) |
+| 22 | Juno-brass | [`p21_juno_brass.mp3`](samples/p21_juno_brass.mp3) |
+| 23 | Hyppy-brass | [`p22_hyppy_brass.mp3`](samples/p22_hyppy_brass.mp3) |
+| 24 | Paksu brass | [`p23_paksu_brass.mp3`](samples/p23_paksu_brass.mp3) |
+| 25 | Hidas brass | [`p24_hidas_brass.mp3`](samples/p24_hidas_brass.mp3) |
+| 26 | Juno-kosketin | [`p25_juno_kosketin.mp3`](samples/p25_juno_kosketin.mp3) |
+| 27 | Sähköpiano | [`p26_sahkopiano.mp3`](samples/p26_sahkopiano.mp3) |
+| 28 | Pluck | [`p27_pluck.mp3`](samples/p27_pluck.mp3) |
+| 29 | Arpeggio-pluck | [`p28_arpeggio_pluck.mp3`](samples/p28_arpeggio_pluck.mp3) |
+| 30 | Puupluck | [`p29_puupluck.mp3`](samples/p29_puupluck.mp3) |
+| 31 | Klavi | [`p30_klavi.mp3`](samples/p30_klavi.mp3) |
+| 32 | Cembalo | [`p31_cembalo.mp3`](samples/p31_cembalo.mp3) |
+| 33 | Urut | [`p32_urut.mp3`](samples/p32_urut.mp3) |
+| 34 | Soittorasia | [`p33_soittorasia.mp3`](samples/p33_soittorasia.mp3) |
+| 35 | Kellot | [`p34_kellot.mp3`](samples/p34_kellot.mp3) |
+| 36 | Sync-liidi | [`p35_sync_liidi.mp3`](samples/p35_sync_liidi.mp3) |
+| 37 | Sync-kirkuja | [`p36_sync_kirkuja.mp3`](samples/p36_sync_kirkuja.mp3) |
+| 38 | Goa-liidi | [`p37_goa_liidi.mp3`](samples/p37_goa_liidi.mp3) |
+| 39 | Trance-liidi | [`p38_trance_liidi.mp3`](samples/p38_trance_liidi.mp3) |
+| 40 | PWM-liidi | [`p39_pwm_liidi.mp3`](samples/p39_pwm_liidi.mp3) |
+| 41 | Chip-liidi | [`p40_chip_liidi.mp3`](samples/p40_chip_liidi.mp3) |
+| 42 | Chip-kantti | [`p41_chip_kantti.mp3`](samples/p41_chip_kantti.mp3) |
+| 43 | Huilu | [`p42_huilu.mp3`](samples/p42_huilu.mp3) |
+| 44 | Moog-liidi | [`p43_moog_liidi.mp3`](samples/p43_moog_liidi.mp3) |
+| 45 | MS-20-kirkuja | [`p44_ms_20_kirkuja.mp3`](samples/p44_ms_20_kirkuja.mp3) |
+| 46 | Polivoks-ärjy | [`p45_polivoks_arjy.mp3`](samples/p45_polivoks_arjy.mp3) |
+| 47 | Steiner-kirkuna | [`p46_steiner_kirkuna.mp3`](samples/p46_steiner_kirkuna.mp3) |
+| 48 | Särö-liidi | [`p47_saro_liidi.mp3`](samples/p47_saro_liidi.mp3) |
+| 49 | Juno-basso | [`p48_juno_basso.mp3`](samples/p48_juno_basso.mp3) |
+| 50 | Sub-basso | [`p49_sub_basso.mp3`](samples/p49_sub_basso.mp3) |
+| 51 | Pulssibasso | [`p50_pulssibasso.mp3`](samples/p50_pulssibasso.mp3) |
+| 52 | Moog-basso | [`p51_moog_basso.mp3`](samples/p51_moog_basso.mp3) |
+| 53 | Goa-rulla | [`p52_goa_rulla.mp3`](samples/p52_goa_rulla.mp3) |
+| 54 | Acid-basso | [`p53_acid_basso.mp3`](samples/p53_acid_basso.mp3) |
+| 55 | Reese | [`p54_reese.mp3`](samples/p54_reese.mp3) |
+| 56 | Synkkä Reese | [`p55_synkka_reese.mp3`](samples/p55_synkka_reese.mp3) |
+| 57 | Sync-basso | [`p56_sync_basso.mp3`](samples/p56_sync_basso.mp3) |
+| 58 | Tuuli | [`p57_tuuli.mp3`](samples/p57_tuuli.mp3) |
+| 59 | Laser | [`p58_laser.mp3`](samples/p58_laser.mp3) |
+| 60 | Sireeni | [`p59_sireeni.mp3`](samples/p59_sireeni.mp3) |
+| 61 | Avaruusradio | [`p60_avaruusradio.mp3`](samples/p60_avaruusradio.mp3) |
+| 62 | Robottikuoro | [`p61_robottikuoro.mp3`](samples/p61_robottikuoro.mp3) |
+| 63 | S&H-robotti | [`p62_s_h_robotti.mp3`](samples/p62_s_h_robotti.mp3) |
+| 64 | Nousu | [`p63_nousu.mp3`](samples/p63_nousu.mp3) |
+| 65 | Kosmos-pulssi | [`p64_kosmos_pulssi.mp3`](samples/p64_kosmos_pulssi.mp3) |
+| 66 | JP-supersaha | [`p65_jp_supersaha.mp3`](samples/p65_jp_supersaha.mp3) |
+| 67 | Supersaha-liidi | [`p66_supersaha_liidi.mp3`](samples/p66_supersaha_liidi.mp3) |
+| 68 | JP-padi | [`p67_jp_padi.mp3`](samples/p67_jp_padi.mp3) |
+| 69 | Supersaha-pluck | [`p68_supersaha_pluck.mp3`](samples/p68_supersaha_pluck.mp3) |
+| 70 | Supersaha-hoover | [`p69_supersaha_hoover.mp3`](samples/p69_supersaha_hoover.mp3) |
+| 71 | Euro-trance-sointu | [`p70_euro_trance_sointu.mp3`](samples/p70_euro_trance_sointu.mp3) |
+
+## Kääntäminen
+
+GitHub Actions kääntää Windows-version jokaisesta pushista (artefakti `Juniper-Windows`). Kun
+`CMakeLists.txt`:n versiolle ei vielä ole tagia, mainin build tekee myös julkaisun.
+
+Moottorin testi ilman JUCEa (tasot, NaN:t, suodintasot, CPU, äänten varastaminen ja presettien WAVit):
+
+```sh
+g++ -O2 -std=c++17 -I Source -I lib/kirjasto/include tests/engine_test.cpp -o build/engine_test
+build/engine_test build/out
+```
+
+Rakenne: `Source/Engine.h` (DSP, ei JUCEa), `Source/ParamDefs.h` (parametrit yhdessä paikassa),
+`Source/Presets.h` (presetit), `Source/Params.h` (JUCE-layout), `Source/PluginEditor.*` (Juno-tyylinen käyttöliittymä).
+Parametrien tunnisteita ei saa muuttaa, ja uudet valinnat lisätään aina listojen loppuun.

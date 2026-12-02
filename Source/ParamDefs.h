@@ -1,0 +1,216 @@
+#pragma once
+// Parametrien määrittelyt yhdessä paikassa (ei JUCEa): tunniste, nimi, alue, oletus, näyttömuoto ja
+// asetus moottorin Params-rakenteeseen. Plugin rakentaa näistä APVTS-layoutin, ja testit käyttävät samoja
+// määrittelyjä presettien renderöintiin.
+// HUOM: tunnisteita ei saa muuttaa (tallennetut projektit), uudet valinnat aina listojen loppuun.
+#include <cmath>
+#include <string>
+#include <vector>
+#include "Engine.h"
+
+namespace jp
+{
+enum Fmt { fmPct, fmBi, fmHz, fmSec, fmSt, fmCents, fmOct, fmDb, fmInt, fmChoice, fmBool };
+using Setter = void (*) (Params&, float);
+using Names = std::vector<const char*>;
+
+struct Def
+{
+    const char* id;
+    const char* name;
+    float lo, hi, def;
+    float centre;          // vinoutus: arvo nupin keskellä (0 = lineaarinen, < 0 = logaritminen)
+    Fmt fmt;
+    const Names* choices;  // fmChoice
+    Setter set;
+};
+
+inline int toI (float v) { return (int) std::lround (v); }
+
+inline const Names& filterNames()
+{
+    static const Names n { "IR3109 (Juno)", "Moog", "SEM", "MS-20", "Polivoks", "Wasp", "Steiner-Parker", "VCS3",
+                           "Z-plane", "Serge VCFQ", "Kumiankka (303)", "Villapaita", "Katkarapu LP", "Katkarapu BP",
+                           "Katkarapu HP", "Avaruusradio" };
+    return n;
+}
+inline const Names& distNames()
+{
+    static const Names n = []
+    {
+        Names v;
+        for (int i = 0; i < kfx::dCount; ++i) v.push_back (kfx::distTypeName (i));
+        return v;
+    }();
+    return n;
+}
+inline const Names& lfoShapeNames() { static const Names n { "Sini", "Kolmio", "Saha ylös", "Saha alas", "Kantti", "S&H" }; return n; }
+inline const Names& syncNames()
+{
+    static const Names n { "Vapaa", "4 tahtia", "2 tahtia", "1 tahti", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/16T",
+                           "1/2.", "1/4.", "1/8." };
+    return n;
+}
+inline const Names& delayNames()
+{
+    static const Names n { "1/16", "1/8T", "1/16.", "1/8", "1/4T", "1/8.", "1/4", "1/2T", "1/4.", "1/2", "1 tahti" };
+    return n;
+}
+inline const Names& pwmSrcNames() { static const Names n { "LFO 1", "LFO 2", "ENV 1", "Käsi" }; return n; }
+inline const Names& octNames() { static const Names n { "32'", "16'", "8'", "4'", "2'" }; return n; }
+inline const Names& subOctNames() { static const Names n { "−1 okt", "−2 okt" }; return n; }
+inline const Names& glideModeNames() { static const Names n { "Pois", "Aina", "Legato" }; return n; }
+inline const Names& penvDestNames() { static const Names n { "Molemmat", "Osc 2" }; return n; }
+inline const Names& hpfNames() { static const Names n { "0", "1", "2", "3" }; return n; }
+inline const Names& voiceModeNames() { static const Names n { "Poly", "Mono", "Legato" }; return n; }
+inline const Names& chorusNames() { static const Names n { "Pois", "I", "II", "I+II" }; return n; }
+inline const Names& phRateNames() { static const Names n { "4 tahtia", "2 tahtia", "1 tahti", "1/2", "1/4", "1/8", "1/16" }; return n; }
+inline const Names& dlModeNames() { static const Names n { "Stereo", "Ping-pong", "Ristiin" }; return n; }
+inline const Names& rvTypeNames() { static const Names n { "Sali", "Levy" }; return n; }
+inline const Names& superNames() { static const Names n { "Saha", "Super" }; return n; }
+inline const Names& aliasNames() { static const Names n { "Siisti", "Aliasoi" }; return n; }
+inline const Names& retrigNames() { static const Names n { "Vapaa", "Nuotti" }; return n; }
+
+#define JP_SET(expr) +[] (Params& p, float x) { const float v = x; expr; }
+
+template <int O>
+inline void addOsc (std::vector<Def>& d)
+{
+    static const std::string pre = "o" + std::to_string (O + 1);
+    static const std::string nm = "Osc " + std::to_string (O + 1) + " ";
+    static const std::string ids[] = { pre + "saw", pre + "pulse", pre + "pwsaw", pre + "pw", pre + "pwm", pre + "pwmSrc",
+                                       pre + "oct", pre + "semi", pre + "fine" };
+    static const std::string names[] = { nm + "saha", nm + "pulssi", nm + "PWM-saha", nm + "leveys", nm + "PWM",
+                                         nm + "PWM-lähde", nm + "oktaavi", nm + "viritys", nm + "hieno" };
+    d.push_back ({ ids[0].c_str(), names[0].c_str(), 0, 1, 1.0f, 0, fmPct, nullptr, JP_SET (p.osc[O].saw = v) });
+    d.push_back ({ ids[1].c_str(), names[1].c_str(), 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[O].pulse = v) });
+    d.push_back ({ ids[2].c_str(), names[2].c_str(), 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[O].pwsaw = v) });
+    d.push_back ({ ids[3].c_str(), names[3].c_str(), 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[O].pw = v) });
+    d.push_back ({ ids[4].c_str(), names[4].c_str(), 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[O].pwm = v) });
+    d.push_back ({ ids[5].c_str(), names[5].c_str(), 0, 3, 0, 0, fmChoice, &pwmSrcNames(), JP_SET (p.osc[O].pwmSrc = toI (v)) });
+    d.push_back ({ ids[6].c_str(), names[6].c_str(), 0, 4, 2, 0, fmChoice, &octNames(), JP_SET (p.osc[O].oct = toI (v) - 2) });
+    d.push_back ({ ids[7].c_str(), names[7].c_str(), -24, 24, 0, 0, fmSt, nullptr, JP_SET (p.osc[O].semi = (float) toI (v)) });
+    d.push_back ({ ids[8].c_str(), names[8].c_str(), -50, 50, 0, 0, fmCents, nullptr, JP_SET (p.osc[O].fine = v) });
+}
+
+template <int L>
+inline void addLfo (std::vector<Def>& d)
+{
+    static const std::string pre = "l" + std::to_string (L + 1);
+    static const std::string nm = "LFO " + std::to_string (L + 1) + " ";
+    static const std::string ids[] = { pre + "shape", pre + "rate", pre + "sync", pre + "delay", pre + "retrig",
+                                       pre + "pitch", pre + "cut", pre + "amp" };
+    static const std::string names[] = { nm + "muoto", nm + "nopeus", nm + "tahti", nm + "viive", nm + "vaihe",
+                                         nm + "-> sävel", nm + "-> cutoff", nm + "-> taso" };
+    d.push_back ({ ids[0].c_str(), names[0].c_str(), 0, 5, 1, 0, fmChoice, &lfoShapeNames(), JP_SET (p.lfo[L].shape = toI (v)) });
+    d.push_back ({ ids[1].c_str(), names[1].c_str(), 0.03f, 30, L == 0 ? 5.0f : 0.5f, 2.0f, fmHz, nullptr, JP_SET (p.lfo[L].rate = v) });
+    d.push_back ({ ids[2].c_str(), names[2].c_str(), 0, 13, 0, 0, fmChoice, &syncNames(), JP_SET (p.lfo[L].sync = toI (v)) });
+    d.push_back ({ ids[3].c_str(), names[3].c_str(), 0, 5, 0, 0.8f, fmSec, nullptr, JP_SET (p.lfo[L].delay = v) });
+    d.push_back ({ ids[4].c_str(), names[4].c_str(), 0, 1, L == 0 ? 1.0f : 0.0f, 0, fmChoice, &retrigNames(), JP_SET (p.lfo[L].retrig = v > 0.5f) });
+    d.push_back ({ ids[5].c_str(), names[5].c_str(), 0, 12, 0, 1.0f, fmSt, nullptr, JP_SET (p.lfo[L].toPitch = v) });
+    d.push_back ({ ids[6].c_str(), names[6].c_str(), -4, 4, 0, 0, fmOct, nullptr, JP_SET (p.lfo[L].toCut = v) });
+    d.push_back ({ ids[7].c_str(), names[7].c_str(), 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.lfo[L].toAmp = v) });
+}
+
+template <int E>
+inline void addEnv (std::vector<Def>& d)
+{
+    static const std::string pre = "e" + std::to_string (E + 1);
+    static const std::string nm = "ENV " + std::to_string (E + 1) + " ";
+    static const std::string ids[] = { pre + "a", pre + "d", pre + "s", pre + "r" };
+    static const std::string names[] = { nm + "attack", nm + "decay", nm + "sustain", nm + "release" };
+    d.push_back ({ ids[0].c_str(), names[0].c_str(), 0.001f, 10, 0.003f, 0.4f, fmSec, nullptr,
+                   JP_SET ((E == 0 ? p.env1 : p.env2).a = v) });
+    d.push_back ({ ids[1].c_str(), names[1].c_str(), 0.002f, 15, 0.6f, 1.0f, fmSec, nullptr,
+                   JP_SET ((E == 0 ? p.env1 : p.env2).d = v) });
+    d.push_back ({ ids[2].c_str(), names[2].c_str(), 0, 1, E == 0 ? 0.5f : 0.9f, 0, fmPct, nullptr,
+                   JP_SET ((E == 0 ? p.env1 : p.env2).s = v) });
+    d.push_back ({ ids[3].c_str(), names[3].c_str(), 0.002f, 15, 0.35f, 1.0f, fmSec, nullptr,
+                   JP_SET ((E == 0 ? p.env1 : p.env2).r = v) });
+}
+
+inline const std::vector<Def>& defs()
+{
+    static const std::vector<Def> d = []
+    {
+        std::vector<Def> v;
+        addOsc<0> (v);
+        addOsc<1> (v);
+        v.push_back ({ "o1super", "Osc 1 supersaha", 0, 1, 0, 0, fmChoice, &superNames(), JP_SET (p.osc[0].super = v > 0.5f) });
+        v.push_back ({ "o2super", "Osc 2 supersaha", 0, 1, 0, 0, fmChoice, &superNames(), JP_SET (p.osc[1].super = v > 0.5f) });
+        v.push_back ({ "ssDet", "Super-detune", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.ssDet = v) });
+        v.push_back ({ "alias", "Aliasointi", 0, 1, 0, 0, fmChoice, &aliasNames(), JP_SET (p.alias = v > 0.5f) });
+        v.push_back ({ "ssMix", "Super-mix", 0, 1, 0.6f, 0, fmPct, nullptr, JP_SET (p.ssMix = v) });
+        v.push_back ({ "sync", "Sync", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.sync = v > 0.5f) });
+        // MIKSERI
+        v.push_back ({ "lvl1", "Osc 1 taso", 0, 1, 1, 0, fmPct, nullptr, JP_SET (p.lvl1 = v) });
+        v.push_back ({ "lvl2", "Osc 2 taso", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.lvl2 = v) });
+        v.push_back ({ "sub", "Sub", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.sub = v) });
+        v.push_back ({ "subOct", "Sub-oktaavi", 0, 1, 0, 0, fmChoice, &subOctNames(), JP_SET (p.subOct = toI (v)) });
+        v.push_back ({ "noise", "Kohina", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.noise = v) });
+        // SÄVEL
+        v.push_back ({ "glide", "Glide", 0, 5, 0, 0.3f, fmSec, nullptr, JP_SET (p.glide = v) });
+        v.push_back ({ "glideMode", "Glide-tila", 0, 2, 1, 0, fmChoice, &glideModeNames(), JP_SET (p.glideMode = toI (v)) });
+        v.push_back ({ "penvAmt", "Pitch-env määrä", -48, 48, 0, 0, fmSt, nullptr, JP_SET (p.penvAmt = v) });
+        v.push_back ({ "penvTime", "Pitch-env aika", 0.01f, 5, 0.3f, 0.4f, fmSec, nullptr, JP_SET (p.penvTime = v) });
+        v.push_back ({ "penvDest", "Pitch-env kohde", 0, 1, 0, 0, fmChoice, &penvDestNames(), JP_SET (p.penvDest = toI (v)) });
+        v.push_back ({ "bend", "Taivutusalue", 0, 24, 2, 0, fmInt, nullptr, JP_SET (p.bend = (float) toI (v)) });
+        v.push_back ({ "mwVib", "Modpyörä -> vibrato", 0, 2, 0.5f, 0, fmSt, nullptr, JP_SET (p.mwVib = v) });
+        addLfo<0> (v);
+        addLfo<1> (v);
+        // SUODIN
+        v.push_back ({ "hpf", "HPF", 0, 3, 1, 0, fmChoice, &hpfNames(), JP_SET (p.hpf = toI (v)) });
+        v.push_back ({ "ftype", "Suodin", 0, (float) fCount - 1, 0, 0, fmChoice, &filterNames(), JP_SET (p.filterType = toI (v)) });
+        v.push_back ({ "cutoff", "Cutoff", 20, 20000, 9000, -1, fmHz, nullptr, JP_SET (p.cutoff = v) });
+        v.push_back ({ "reso", "Resonanssi", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.reso = v) });
+        v.push_back ({ "drive", "Drive", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.drive = v) });
+        v.push_back ({ "envAmt", "Env-määrä", -1, 1, 0, 0, fmBi, nullptr, JP_SET (p.envAmt = v) });
+        v.push_back ({ "keyTrack", "Seuranta", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.keyTrack = v) });
+        v.push_back ({ "velCut", "Velocity -> cutoff", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.velCut = v) });
+        v.push_back ({ "luonne", "Luonne", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.luonne = v) });
+        addEnv<0> (v);
+        addEnv<1> (v);
+        v.push_back ({ "velAmp", "Velocity -> taso", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.velAmp = v) });
+        // ÄÄNET
+        v.push_back ({ "vmode", "Äänitila", 0, 2, 0, 0, fmChoice, &voiceModeNames(), JP_SET (p.voiceMode = toI (v)) });
+        v.push_back ({ "voices", "Ääniä", 1, 16, 8, 0, fmInt, nullptr, JP_SET (p.voices = toI (v)) });
+        v.push_back ({ "unison", "Unison", 1, 7, 1, 0, fmInt, nullptr, JP_SET (p.unison = toI (v)) });
+        v.push_back ({ "detune", "Detune", 0, 1, 0.3f, 0, fmPct, nullptr, JP_SET (p.detune = v) });
+        v.push_back ({ "spread", "Leveys", 0, 1, 0.6f, 0, fmPct, nullptr, JP_SET (p.spread = v) });
+        v.push_back ({ "analog", "Analogisuus", 0, 1, 0.35f, 0, fmPct, nullptr, JP_SET (p.analog = v) });
+        // EFEKTIT
+        v.push_back ({ "distType", "Särötyyppi", 0, (float) kfx::dCount - 1, 0, 0, fmChoice, &distNames(), JP_SET (p.distType = toI (v)) });
+        v.push_back ({ "dist", "Särö", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.dist = v) });
+        v.push_back ({ "distTone", "Särön sävy", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.distTone = v) });
+        v.push_back ({ "distMix", "Särö-mix", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.distMix = v) });
+        v.push_back ({ "chorus", "Chorus", 0, 3, 0, 0, fmChoice, &chorusNames(), JP_SET (p.chorus = toI (v)) });
+        v.push_back ({ "phAmt", "Phaser", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.phAmt = v) });
+        v.push_back ({ "phRate", "Phaser-nopeus", 0, 6, 2, 0, fmChoice, &phRateNames(), JP_SET (p.phRate = toI (v)) });
+        v.push_back ({ "phFb", "Phaser-feedback", 0, 0.95f, 0.4f, 0, fmPct, nullptr, JP_SET (p.phFb = v) });
+        v.push_back ({ "dlTime", "Delay-aika", 0, 10, 6, 0, fmChoice, &delayNames(), JP_SET (p.dlTime = toI (v)) });
+        v.push_back ({ "dlMode", "Delay-tila", 0, 2, 1, 0, fmChoice, &dlModeNames(), JP_SET (p.dlMode = toI (v)) });
+        v.push_back ({ "dlFb", "Delay-feedback", 0, 1, 0.35f, 0, fmPct, nullptr, JP_SET (p.dlFb = v) });
+        v.push_back ({ "dlMix", "Delay-mix", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.dlMix = v) });
+        v.push_back ({ "rvType", "Kaikutyyppi", 0, 1, 0, 0, fmChoice, &rvTypeNames(), JP_SET (p.rvType = toI (v)) });
+        v.push_back ({ "rvTime", "Kaiun pituus", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.rvTime = v) });
+        v.push_back ({ "rvMix", "Kaiku-mix", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.rvMix = v) });
+        v.push_back ({ "volume", "Voimakkuus", -36, 12, 0, 0, fmDb, nullptr, JP_SET (p.volumeDb = v) });
+        return v;
+    }();
+    return d;
+}
+#undef JP_SET
+
+inline const Def* findDef (const std::string& id)
+{
+    for (auto& d : defs()) if (id == d.id) return &d;
+    return nullptr;
+}
+
+inline Params defaultParams()
+{
+    Params p;
+    for (auto& d : defs()) d.set (p, d.def);
+    return p;
+}
+} // namespace jp
