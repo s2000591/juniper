@@ -66,7 +66,17 @@ inline const Names& voiceModeNames() { static const Names n { "Poly", "Mono", "L
 inline const Names& chorusNames() { static const Names n { "Pois", "I", "II", "I+II" }; return n; }
 inline const Names& phRateNames() { static const Names n { "4 tahtia", "2 tahtia", "1 tahti", "1/2", "1/4", "1/8", "1/16" }; return n; }
 inline const Names& dlModeNames() { static const Names n { "Stereo", "Ping-pong", "Ristiin" }; return n; }
-inline const Names& rvTypeNames() { static const Names n { "Sali", "Levy" }; return n; }
+inline const Names& rvTypeNames() { static const Names n { "Sali", "Levy", "Huone", "Jousi", "Musta aukko", "Meri" }; return n; }
+inline const Names& chordNames()
+{
+    static const Names n = []
+    {
+        Names v;
+        for (int i = 0; i < kChordCount; ++i) v.push_back (chordTable()[i].name);
+        return v;
+    }();
+    return n;
+}
 inline const Names& superNames() { static const Names n { "Saha", "Super" }; return n; }
 inline const Names& aliasNames() { static const Names n { "Siisti", "Aliasoi" }; return n; }
 inline const Names& retrigNames() { static const Names n { "Vapaa", "Nuotti" }; return n; }
@@ -191,10 +201,16 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "dlMode", "Delay-tila", 0, 2, 1, 0, fmChoice, &dlModeNames(), JP_SET (p.dlMode = toI (v)) });
         v.push_back ({ "dlFb", "Delay-feedback", 0, 1, 0.35f, 0, fmPct, nullptr, JP_SET (p.dlFb = v) });
         v.push_back ({ "dlMix", "Delay-mix", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.dlMix = v) });
-        v.push_back ({ "rvType", "Kaikutyyppi", 0, 1, 0, 0, fmChoice, &rvTypeNames(), JP_SET (p.rvType = toI (v)) });
+        v.push_back ({ "rvType", "Kaikutyyppi", 0, 5, 0, 0, fmChoice, &rvTypeNames(), JP_SET (p.rvType = toI (v)) });
         v.push_back ({ "rvTime", "Kaiun pituus", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.rvTime = v) });
         v.push_back ({ "rvMix", "Kaiku-mix", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.rvMix = v) });
         v.push_back ({ "volume", "Voimakkuus", -36, 12, 0, 0, fmDb, nullptr, JP_SET (p.volumeDb = v) });
+        // lisätty 2.12.2026 (listan loppuun: tunnisteet pysyvät)
+        v.push_back ({ "rvWidth", "Kaiun leveys", 0, 1, 1, 0, fmPct, nullptr, JP_SET (p.rvWidth = v) });
+        v.push_back ({ "chord", "Sointu", 0, (float) kChordCount - 1, 0, 0, fmChoice, &chordNames(), JP_SET (p.chord = toI (v)) });
+        v.push_back ({ "chord1", "Oma sointu 1", -24, 24, 7, 0, fmSt, nullptr, JP_SET (p.chordIv[0] = toI (v)) });
+        v.push_back ({ "chord2", "Oma sointu 2", -24, 24, 12, 0, fmSt, nullptr, JP_SET (p.chordIv[1] = toI (v)) });
+        v.push_back ({ "chord3", "Oma sointu 3", -24, 24, 0, 0, fmSt, nullptr, JP_SET (p.chordIv[2] = toI (v)) });
         return v;
     }();
     return d;

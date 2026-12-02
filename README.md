@@ -11,7 +11,7 @@ Kloonaa `git clone --recursive`.
 
 ## Ääniketju
 
-DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin → VCA → särö → Juno-chorus → phaser → delay → kaiku → turvaketju
+chord memory → DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin → VCA → särö → Juno-chorus → phaser → delay → kaiku → turvaketju
 
 | Osa | Säätimet | Huom. |
 |---|---|---|
@@ -30,7 +30,8 @@ DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin → VCA → sär�
 | Chorus | I, II, I+II | Kirjaston `kfx::JunoChorus`, Juno-60:n BBD-chorus: I 0,51 Hz, II 0,86 Hz, molemmat yhdessä 9,75 Hz:n värinä |
 | Phaser | Määrä, Nopeus (tempo), Feedback | |
 | Delay | Aika (tempo), Tila (stereo / ping-pong / ristiin), Feedback, Mix | |
-| Kaiku | Sali / Levy, Pituus, Mix | |
+| Kaiku | Tyyppi, Pituus, Mix, Leveys | Kirjaston kaiut: **Sali** (FDN-halli), **Levy** (Dattorro), **Huone** (varhaiset heijastukset), **Jousi** (jousikaiku), **Musta aukko** (valtava moduloitu tila), **Meri** (iso halli). Pituus skaalaa kunkin tyypin omaa aluettaan. **Leveys** kaventaa vain kaikua (0 = mono), kuiva ääni pysyy ennallaan |
+| Chord memory | Sointu (Pois, Kvintti, Oktaavi, Kvintti + okt, Duuri, Molli, Duuri 7, Molli 7, Sus2, Sus4, Molli 9 (rave), Kvartit, Molli + okt, Duuri + okt, Oma), Oma 1–3 | Yksi kosketin soittaa koko soinnun, kuten 90-luvun rave- ja trance-stabeissa. Toimii poly-tilassa; jokainen sävel vie oman äänen. **Oma** = lisäsävelet OMA 1–3 -säätimistä (±24 st, 0 = ei käytössä) |
 
 **Analogisuus** (0 = digitaalisen tarkka): jokaisella 24 äänipaikalla on oma pysyvä "äänikortti" (pieni virityksen,
 cutoffin, verhojen ja pulssin leveyden poikkeama), ja nuotit kiertävät äänipaikkojen läpi kuten oikeassa
@@ -115,6 +116,25 @@ Näytteet on renderöity moottorista (`tests/engine_test.cpp`), ja tasot on norm
 | 69 | Supersaha-pluck | [`p68_supersaha_pluck.mp3`](samples/p68_supersaha_pluck.mp3) |
 | 70 | Supersaha-hoover | [`p69_supersaha_hoover.mp3`](samples/p69_supersaha_hoover.mp3) |
 | 71 | Euro-trance-sointu | [`p70_euro_trance_sointu.mp3`](samples/p70_euro_trance_sointu.mp3) |
+| 72 | Rave-molli | [`p71_rave_molli.mp3`](samples/p71_rave_molli.mp3) |
+| 73 | Kvinttistab | [`p72_kvinttistab.mp3`](samples/p72_kvinttistab.mp3) |
+| 74 | Tumma stab | [`p73_tumma_stab.mp3`](samples/p73_tumma_stab.mp3) |
+| 75 | Staccato-stab | [`p74_staccato_stab.mp3`](samples/p74_staccato_stab.mp3) |
+| 76 | Ankara sointu | [`p75_ankara_sointu.mp3`](samples/p75_ankara_sointu.mp3) |
+| 77 | Kaukainen tähti | [`p76_kaukainen_tahti.mp3`](samples/p76_kaukainen_tahti.mp3) |
+| 78 | Trance-poly | [`p77_trance_poly.mp3`](samples/p77_trance_poly.mp3) |
+| 79 | Korkeat jouset | [`p78_korkeat_jouset.mp3`](samples/p78_korkeat_jouset.mp3) |
+| 80 | Kuohujouset | [`p79_kuohujouset.mp3`](samples/p79_kuohujouset.mp3) |
+| 81 | Pörröjouset | [`p80_porrojouset.mp3`](samples/p80_porrojouset.mp3) |
+| 82 | Faasijouset | [`p81_faasijouset.mp3`](samples/p81_faasijouset.mp3) |
+| 83 | Pehmeä matto | [`p82_pehmea_matto.mp3`](samples/p82_pehmea_matto.mp3) |
+| 84 | Rave-molli (yksi kosketin) | [`p83_rave_molli_yksi_kosketin.mp3`](samples/p83_rave_molli_yksi_kosketin.mp3) |
+| 85 | Molli 9 -stab | [`p84_molli_9_stab.mp3`](samples/p84_molli_9_stab.mp3) |
+
+Presetit 72–85 on sovitettu Old School Euphoria -näytepaketin (SampleRadar) sointuiskuihin ja jousiin
+`tools/match.cpp`:llä: haku lähti Init-presetistä, LFO → sävel kiinnitettiin nollaan ja stabeille
+annettiin itsestään vaimeneva verho (sustain 0), jotta ne toimivat nuotin pituudesta riippumatta.
+Kaksi viimeistä käyttävät chord memorya, jolloin yksi kosketin soittaa koko rave-soinnun.
 
 ## Kääntäminen
 
@@ -131,3 +151,19 @@ build/engine_test build/out
 Rakenne: `Source/Engine.h` (DSP, ei JUCEa), `Source/ParamDefs.h` (parametrit yhdessä paikassa),
 `Source/Presets.h` (presetit), `Source/Params.h` (JUCE-layout), `Source/PluginEditor.*` (Juno-tyylinen käyttöliittymä).
 Parametrien tunnisteita ei saa muuttaa, ja uudet valinnat lisätään aina listojen loppuun.
+
+### Presettien sovitus näytteisiin (`tools/match.cpp`)
+
+Työkalu hakee moottorin parametrit, joilla preset kuulostaa mahdollisimman paljon annetulta WAV-näytteeltä.
+Se vertaa verhokäyrää (50 ms ikkunat), 1/3-oktaavispektriä kolmessa aikaikkunassa (0–0,3 s, 0,3–1 s, 1–3 s),
+L/R-korrelaatiota ja sivu/keski-suhdetta, ja säätää parametreja (1+1)-evoluutiostrategialla.
+
+```sh
+g++ -O2 -std=c++17 -I Source -I lib/kirjasto/include tools/match.cpp -o build/match
+build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
+    --params o1saw,o2saw,cutoff,reso,envAmt,e2r,rvMix,rvTime,gate --iters 500 \
+    --fix o2semi=7 --name "Uusi stab" --out vertailu.wav
+```
+
+`--notes` on näytteen sointu, `--seed` aloituspreset, `--params` haettavat parametrit (`gate` = nuotin pituus),
+`--set` antaa alkuarvoja ja `--fix` kiinnittää arvoja, joita ei haeta. Lopuksi se tulostaa valmiin `Presets.h`-rivin. Näytteitä ei lisätä repoon.

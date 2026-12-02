@@ -290,6 +290,12 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         s.strip = { item (sh, "MUOTO", 74), item (sy, "TAHTI", 62), item (rt, "VAIHE", bw (rt)) };
     }
 
+    {
+        auto& s = section (0, "SOINTU", cYellow);
+        s.faders = { fader ("chord1", "OMA 1", cYellow), fader ("chord2", "OMA 2", cYellow), fader ("chord3", "OMA 3", cYellow) };
+        s.strip = { item (combo ("chord"), "CHORD MEMORY", 120) };
+    }
+
     // ---- rivi 2: suodin, verhot, äänet, efektit
     {
         auto& s = section (1, "SUODIN", cRed);
@@ -337,9 +343,8 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     }
     {
         auto& s = section (1, "KAIKU", cTeal);
-        s.faders = { fader ("rvTime", "PITUUS", cTeal), fader ("rvMix", "MIX", cTeal) };
-        auto* rt = buttons ("rvType", { "SALI", "LEVY" }, 36);
-        s.strip = { item (rt, "TYYPPI", bw (rt)) };
+        s.faders = { fader ("rvTime", "PITUUS", cTeal), fader ("rvMix", "MIX", cTeal), fader ("rvWidth", "LEVEYS", cTeal) };
+        s.strip = { item (combo ("rvType"), "TYYPPI", 96) };
     }
     {
         auto& s = section (1, "ULOS", cRed);
@@ -625,6 +630,9 @@ void JuniperEditor::setTooltips()
     tip ("chorus", "Junon chorus: I, II tai molemmat (I+II = nopea värinä). Molemmat pois = ei chorusta.");
     tip ("phAmt", "Phaser (tahdistettu tempoon). 0 = pois.");
     tip ("dlTime", "Delayn aika tempon mukaan."); tip ("dlMix", "Delay-mix: 0 = pois.");
-    tip ("rvType", "SALI = FDN-halli, LEVY = Dattorron levykaiku."); tip ("rvMix", "Kaiku-mix: 0 = pois.");
+    tip ("rvType", "SALI = FDN-halli, LEVY = Dattorron levykaiku, HUONE = varhaiset heijastukset, JOUSI = jousikaiku, MUSTA AUKKO = valtava moduloitu tila, MERI = iso halli (REV Ocean -henkinen).");
+    tip ("rvWidth", "Kaiun stereoleveys: 0 = mono, 100 % = täysi. Kuiva ääni ei muutu.");
+    tip ("chord", "Chord memory: yksi kosketin soittaa soinnun (rave- ja trance-stabit). Toimii poly-tilassa. OMA = lisäsävelet OMA 1–3 -säätimistä.");
+    tip ("chord1", "Oman soinnun lisäsävel puolisävelinä perussävelen päälle (0 = ei)."); tip ("chord2", "Oman soinnun lisäsävel (0 = ei)."); tip ("chord3", "Oman soinnun lisäsävel (0 = ei)."); tip ("rvMix", "Kaiku-mix: 0 = pois.");
     presetBox.setTooltip (jp::u8 ("Tehdaspresetit. Nuolet selaavat."));
 }

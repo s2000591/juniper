@@ -198,6 +198,40 @@ int main (int argc, char** argv)
         std::printf ("Sync-pyyhkäisy: huippu %.2f%s\n", r.peak, r.bad ? " NaN!" : "");
         if (r.bad) ++fails;
     }
+    // 6) chord memory: yksi kosketin = sama kuin soinnun käsin soittaminen, ja vapautus vapauttaa kaikki
+    {
+        Params p = defaultParams();
+        p.analog = 0; p.env2.r = 0.2f;
+        p.chord = 4; // Duuri
+        auto a = render (p, { { 0.0, 60, true, 0.8f }, { 1.0, 60, false, 0 } }, 2.5);
+        p.chord = 0;
+        auto b = render (p, { { 0.0, 60, true, 0.8f }, { 0.0, 64, true, 0.8f }, { 0.0, 67, true, 0.8f },
+                              { 1.0, 60, false, 0 }, { 1.0, 64, false, 0 }, { 1.0, 67, false, 0 } }, 2.5);
+        double tail = 0;
+        for (size_t i = a.L.size() - 4800; i < a.L.size(); ++i) tail = std::max (tail, (double) std::abs (a.L[i]));
+        const double diff = std::abs (db (a.rms / b.rms));
+        const bool bad = a.bad || diff > 1.0 || tail > 1e-3;
+        std::printf ("Chord memory: ero käsin soitettuun %.2f dB, loppu %.5f%s\n", diff, tail, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+    }
+    // 7) kaikutyypit: äärellisiä, hännät soivat, leveys 0 = mono
+    {
+        for (int t = 0; t < 6; ++t)
+        {
+            Params p = defaultParams();
+            p.rvType = t; p.rvMix = 0.6f; p.rvTime = 0.8f; p.env2.r = 0.05f;
+            auto r = render (p, { { 0.0, 60, true, 0.9f }, { 0.3, 60, false, 0 } }, 3.0);
+            double tail = 0;
+            for (size_t i = (size_t) (1.0 * SR); i < (size_t) (1.5 * SR); ++i) tail = std::max (tail, (double) std::abs (r.L[i]));
+            p.rvWidth = 0;
+            auto m = render (p, { { 0.0, 60, true, 0.9f }, { 0.3, 60, false, 0 } }, 3.0);
+            double side = 0;
+            for (size_t i = (size_t) (1.0 * SR); i < m.L.size(); ++i) side = std::max (side, (double) std::abs (m.L[i] - m.R[i]));
+            const bool bad = r.bad || m.bad || tail < 1e-3 || r.peak > 2.0;
+            std::printf ("Kaiku %-12s häntä %6.1f dB  huippu %.2f  mono-ero %.5f%s\n", rvTypeNames()[(size_t) t], db (tail), r.peak, side, bad ? "  VIRHE" : "");
+            if (bad) ++fails;
+        }
+    }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);
     return fails ? 1 : 0;
 }

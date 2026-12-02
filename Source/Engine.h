@@ -95,7 +95,10 @@ struct Params
     int chorus = 0;                          // 0 pois, 1 I, 2 II, 3 I+II
     float phAmt = 0.0f; int phRate = 2; float phFb = 0.4f;
     int dlTime = 6, dlMode = 1; float dlFb = 0.35f, dlMix = 0.0f;
-    int rvType = 0; float rvTime = 0.5f, rvMix = 0.0f;   // 0 = Sali, 1 = Levy
+    int rvType = 0; float rvTime = 0.5f, rvMix = 0.0f;   // 0 Sali, 1 Levy, 2 Huone, 3 Jousi, 4 Musta aukko, 5 Meri
+    float rvWidth = 1.0f;                    // kaiun stereoleveys (0 = mono, 1 = täysi)
+    int chord = 0;                           // chord memory: 0 = pois, muuten chordTable()-rivi
+    int chordIv[3] = { 7, 12, 0 };           // Oma sointu: lisäsävelet puolisävelinä (0 = ei)
     float volumeDb = 0.0f;
 };
 
@@ -582,6 +585,32 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// Chord memory: yksi kosketin soittaa soinnun (rave- ja trance-stabit). Lisäsävelet perussävelen päälle.
+struct ChordDef { const char* name; int n; int iv[4]; };
+inline const ChordDef* chordTable()
+{
+    static const ChordDef t[] = {
+        { "Pois", 0, { 0, 0, 0, 0 } },
+        { "Kvintti", 1, { 7, 0, 0, 0 } },
+        { "Oktaavi", 1, { 12, 0, 0, 0 } },
+        { "Kvintti + okt", 2, { 7, 12, 0, 0 } },
+        { "Duuri", 2, { 4, 7, 0, 0 } },
+        { "Molli", 2, { 3, 7, 0, 0 } },
+        { "Duuri 7", 3, { 4, 7, 11, 0 } },
+        { "Molli 7", 3, { 3, 7, 10, 0 } },
+        { "Sus2", 2, { 2, 7, 0, 0 } },
+        { "Sus4", 2, { 5, 7, 0, 0 } },
+        { "Molli 9 (rave)", 3, { 3, 7, 14, 0 } },
+        { "Kvartit", 2, { 5, 10, 0, 0 } },
+        { "Molli + okt", 3, { 3, 7, 12, 0 } },
+        { "Duuri + okt", 3, { 4, 7, 12, 0 } },
+        { "Oma", 0, { 0, 0, 0, 0 } },
+    };
+    return t;
+}
+constexpr int kChordCount = 15, kChordOwn = 14;
+
+// ---------------------------------------------------------------------------
 class Engine
 {
 public:
@@ -598,6 +627,10 @@ public:
         delay.prepare (fs, 6.0);
         sali.prepare (fs, 11);
         levy.prepare (fs, 12);
+        huone.prepare (fs, 13);
+        jousi.prepare (fs, 14);
+        aukko.prepare (fs, 15);
+        meri.prepare (fs, 16);
         grng.seed (99);
         glfoPh[0] = glfoPh[1] = 0.0;
         glfoSh[0] = glfoSh[1] = 0.0;
@@ -629,7 +662,34 @@ public:
                 if (v.sustained) { v.sustained = false; v.release(); }
     }
 
+    // chord memory: perussävel + soinnun lisäsävelet (vain poly-tilassa)
     void noteOn (int note, float vel)
+    {
+        noteOnRaw (note, vel);
+        int iv[4]; const int k = chordNotes (iv);
+        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOnRaw (note + iv[i], vel);
+    }
+    void noteOff (int note)
+    {
+        noteOffRaw (note);
+        int iv[4]; const int k = chordNotes (iv);
+        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOffRaw (note + iv[i]);
+    }
+    int chordNotes (int* iv) const
+    {
+        if (p.voiceMode != vmPoly || p.chord <= 0 || p.chord >= kChordCount) return 0;
+        if (p.chord == kChordOwn)
+        {
+            int k = 0;
+            for (int x : p.chordIv) if (x != 0) iv[k++] = x;
+            return k;
+        }
+        const auto& c = chordTable()[p.chord];
+        for (int i = 0; i < c.n; ++i) iv[i] = c.iv[i];
+        return c.n;
+    }
+
+    void noteOnRaw (int note, float vel)
     {
         ++stamp;
         const bool anyHeld = nHeld > 0;
@@ -677,7 +737,7 @@ public:
         if (slot) slot->start (note, vel, from, glide, true, stamp, p);
     }
 
-    void noteOff (int note)
+    void noteOffRaw (int note)
     {
         remove (note);
         if (p.voiceMode != vmPoly)
@@ -715,7 +775,7 @@ public:
         if (hard)
         {
             chorus.prepare (fs);
-            delay.reset(); sali.reset(); levy.reset();
+            delay.reset(); sali.reset(); levy.reset(); huone.reset(); jousi.reset(); aukko.reset(); meri.reset();
         }
     }
 
@@ -764,7 +824,25 @@ public:
                 r = (float) phaser[1].process (r, ppq + phOff);
             }
             if (doDl) delay.process (l, r);
-            if (doRv) { if (p.rvType == 0) sali.process (l, r); else levy.process (l, r); }
+            if (doRv)
+            {
+                const float dl = l, dr = r;
+                switch (p.rvType)
+                {
+                    case 1: levy.process (l, r); break;
+                    case 2: huone.process (l, r); break;
+                    case 3: jousi.process (l, r); break;
+                    case 4: aukko.process (l, r); break;
+                    case 5: meri.process (l, r); break;
+                    default: sali.process (l, r); break;
+                }
+                if (p.rvWidth < 0.999f)
+                {
+                    // kaiun leveys: märkä osa kohti monoa (kuiva ennallaan)
+                    const float wl = l - dl, wr = r - dr, m = 0.5f * (wl + wr), sd = 0.5f * (wl - wr) * p.rvWidth;
+                    l = dl + m + sd; r = dr + m - sd;
+                }
+            }
             ppq += dPpq;
             L[i] = (float) (l * vol);
             R[i] = (float) (r * vol);
@@ -798,6 +876,10 @@ private:
     kfx::Perusviive delay;
     kfx::Sali sali;
     kfx::Levy levy;
+    kfx::Huone huone;
+    kfx::Jousi jousi;
+    kfx::MustaAukko aukko;
+    kfx::Meri meri;
 
     void applyFx()
     {
@@ -810,6 +892,10 @@ private:
         const double t = p.rvTime;
         sali.set (0.35 + 0.6 * t, 0.5 + 11.5 * t * t, 0.55, 0.8, 0.35, 1.0, 0.35, p.rvMix);
         levy.set (0.3 + 0.6 * t, 0.3 + 0.68 * t, 0.35, 0.9, 0.75, 0.35, p.rvMix);
+        huone.set (0.2 + 0.8 * t, 0.15 + 2.3 * t, 0.35, 0.6, 0.4, 0.8, p.rvMix);
+        jousi.set (0.5, 0.6 + 4.0 * t, 0.5, 0.5, 0.2, 0.2, 3, p.rvMix);
+        aukko.set (0.5 + 0.5 * t, 0.35 + 0.6 * t, 0.4, 0.3, 0.45, 0.4 + 0.4 * t, 0.0, p.rvMix);
+        meri.set (0.4 + 0.6 * t, 0.3 + 0.7 * t, 0.5, 20.0, p.rvMix);
     }
 
     void push (int note)
