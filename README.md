@@ -19,6 +19,7 @@ chord memory → DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin 
 | Supersaha | SAHA/SUPER kummassakin DCO:ssa, S-DET ja S-MIX mikserissä | Kirjaston `kfx::Supersaw`: JP-8000-henkinen 7 sahan supersaha (Szabon suhteet ja tasokäyrät, JP:n detune-käyrä, vapaat vaiheet). Korvaa DCO:n sahan, ja sahan taso säätää sen voimakkuutta. Toimii myös unisonin ja syncin kanssa |
 | Sync | päälle/pois | DCO 2 synkronoituu DCO 1:een. Pitch-envelope kohteella "2" tekee klassiset sync-pyyhkäisyt |
 | Mikseri | DCO 1, DCO 2, Sub (−1 / −2 okt), Kohina, S-DET, S-MIX, ALIAS, ALKUVAIHE | **ALKUVAIHE** uudella nuotilla (legato jatkaa aina): VAP = vapaa kuten Junossa (isku vaihtelee), REUNA = DCO:t, supersaha ja sub alkavat joka kerta sahan reunasta (terävä, aina samanlainen isku, esim. psytrance-basso kickin perään), NOLLA = pehmeä napsuton alku. Unisonin kopiot alkavat kiinteistä, eri kohdista. **ALIAS** poistaa oskillaattorien kaistarajauksen: korkeat yläsävelet laskostuvat (lofi-kiilto), ja supersaha menee JP-8000-tilaan (naiivit sahat ja ylipäästö perustaajuudella kuten alkuperäisessä) |
+| Saturaatio | Malli, SAT, LUONNE (SÄRÖ / SATURAATIO -osio) | Särön jälkeen, ennen chorusta. Kirjaston `kfx::Saturaatio`: **Nauha** (hystereesi ja esikorostus, LUONNE = alibias), **Putki** (parilliset harmoniset, LUONNE = biasin siirtymä), **Muuntaja** (vain basso kyllästyy, LUONNE = jakotaajuus), **Konsoli** (hyvin lievä). SAT ei nosta hiljaisen signaalin tasoa; kova sointu puristuu. Pois = ohitus, viive pysyy samana |
 | Sävel | Glide (Pois / Aina / Legato), Pitch-env (määrä ±48 st, aika, kohde), Bend-alue, Modpyörä → vibrato | |
 | LFO 1 ja 2 | Muoto (sini, kolmio, sahat, kantti, S&H), Nopeus tai tahti, Viive (Junon LFO delay), Vaihe (vapaa / nuotti), → sävel, → cutoff, → taso | Vapaa = yksi yhteinen LFO kaikille äänille, Nuotti = jokaisella äänellä oma, joka alkaa nuotin alussa |
 | HPF | 0–3 | Junon kytkin: 0 = bassokorostus, 1 = ohi, 2 ja 3 ohentavat |
@@ -173,6 +174,7 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **3.12.2026, v0.5.0:** **Saturaatio** särön jälkeen (nauha, putki, muuntaja, konsoli). Särö-osio levisi kahdella liukusäätimellä (ikkuna noin 1430 px leveä).
 - **3.12.2026, v0.4.1:** käyttöliittymä kolmeen riviin, liukusäätimet harvemmassa ja nimet isommalla.
 - **3.12.2026, v0.4.0:** mikseriin **ALKUVAIHE** (VAP / REUNA / NOLLA). Idea psytrance-kick + basso -videosta: kun basson
   oskillaattori alkaa joka nuotilla samasta kohdasta, basson ja kickin hännän summa on joka iskulla sama.

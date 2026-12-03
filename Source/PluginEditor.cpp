@@ -323,9 +323,10 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         s.strip = { item (vm, "TILA", bw (vm)) };
     }
     {
-        auto& s = section (2, "SÄRÖ", cBlue);
-        s.faders = { fader ("dist", "SÄRÖ", cBlue), fader ("distTone", "SÄVY", cBlue), fader ("distMix", "MIX", cBlue) };
-        s.strip = { item (combo ("distType"), "TYYPPI", 104) };
+        auto& s = section (2, "SÄRÖ / SATURAATIO", cBlue);
+        s.faders = { fader ("dist", "SÄRÖ", cBlue), fader ("distTone", "SÄVY", cBlue), fader ("distMix", "MIX", cBlue),
+                     fader ("satDrive", "SAT", cBlue), fader ("satChar", "LUONNE", cBlue) };
+        s.strip = { item (combo ("distType"), "TYYPPI", 104), item (combo ("satModel"), "SATURAATIO", 96) };
     }
     {
         auto& s = section (2, "CHORUS", cTeal);
@@ -587,6 +588,9 @@ void JuniperEditor::setTooltips()
     tip ("sync", "Hard sync: DCO 1 aloittaa DCO 2:n jakson alusta. Kuuluu, kun DCO 2 on viritetty ylemmäs. Kokeile P-ENV:iä kohteella 2.");
     tip ("lvl1", "DCO 1:n taso."); tip ("lvl2", "DCO 2:n taso.");
     tip ("sub", "Sub-oskillaattori: kantti oktaavin (tai kaksi) DCO 1:n alapuolella, kuten Junossa.");
+    tip ("satModel", "Saturaatio särön jälkeen, ennen chorusta. Nauha = hystereesi ja esikorostus: diskantti puristuu ensin (LUONNE = alibias). "
+                     "Putki = triodi, parilliset harmoniset (LUONNE = biasin siirtymä kovalla soitolla). Muuntaja = vain basso kyllästyy "
+                     "(LUONNE = jakotaajuus 60–300 Hz). Konsoli = hyvin lievä väri. SAT ei nosta tasoa, vain säröä.");
     tip ("oscStart", "Oskillaattorien alkuvaihe uudella nuotilla (legato jatkaa aina). VAP = vapaa kuten Junossa, isku vaihtelee. "
                      "REUNA = joka nuotti alkaa sahan reunasta: terävä ja aina samanlainen isku (psytrance-basso kickin perään). "
                      "NOLLA = pehmeä, napsuton alku, aina samanlainen. Koskee DCO:ita, supersahaa ja subia.");

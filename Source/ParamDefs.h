@@ -34,6 +34,7 @@ inline const Names& filterNames()
                            "Katkarapu HP", "Avaruusradio" };
     return n;
 }
+inline const Names& satNames() { static const Names n { "Pois", "Nauha", "Putki", "Muuntaja", "Konsoli" }; return n; }
 inline const Names& distNames()
 {
     static const Names n = []
@@ -195,6 +196,9 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "dist", "Särö", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.dist = v) });
         v.push_back ({ "distTone", "Särön sävy", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.distTone = v) });
         v.push_back ({ "distMix", "Särö-mix", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.distMix = v) });
+        v.push_back ({ "satModel", "Saturaatiomalli", 0, 4, 0, 0, fmChoice, &satNames(), JP_SET (p.satModel = toI (v)) });
+        v.push_back ({ "satDrive", "Saturaatio", 0, 1, 0.4f, 0, fmPct, nullptr, JP_SET (p.satDrive = v) });
+        v.push_back ({ "satChar", "Saturaation luonne", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.satChar = v) });
         v.push_back ({ "chorus", "Chorus", 0, 3, 0, 0, fmChoice, &chorusNames(), JP_SET (p.chorus = toI (v)) });
         v.push_back ({ "phAmt", "Phaser", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.phAmt = v) });
         v.push_back ({ "phRate", "Phaser-nopeus", 0, 6, 2, 0, fmChoice, &phRateNames(), JP_SET (p.phRate = toI (v)) });

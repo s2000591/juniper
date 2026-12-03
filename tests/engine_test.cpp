@@ -253,6 +253,25 @@ int main (int argc, char** argv)
             if (bad) ++fails;
         }
     }
+    {   // saturaatio: jokainen malli muuttaa ääntä; SAT ei nosta tasoa (kova sointu puristuu, joten taso voi laskea)
+        auto one = [&] (int model)
+        {
+            Params p; p.satModel = model; p.satDrive = 0.6f; p.analog = 0.0f; p.oscStart = osEdge;   // toistettava vaihe
+            return render (p, { { 0.05, 48, true, 0.9f }, { 0.05, 55, true, 0.9f }, { 0.5, 48, false, 0 }, { 0.5, 55, false, 0 } }, 0.7);
+        };
+        const auto d = one (0);
+        auto rms = [] (const std::vector<float>& x) { double s = 0; for (auto v : x) s += (double) v * v; return std::sqrt (s / std::max<size_t> (1, x.size())); };
+        for (int m = 1; m <= 4; ++m)
+        {
+            const auto w = one (m);
+            double diff = 0; for (size_t i = 0; i < d.L.size(); ++i) diff += std::abs (d.L[i] - w.L[i]);
+            diff /= d.L.size() * std::max (1e-9, rms (d.L));
+            const double db = 20 * std::log10 (rms (w.L) / rms (d.L));
+            const bool bad = ! (std::abs (db) < 9.0 && diff > (m == 4 ? 0.01 : 0.05) && diff < 1.5);   // kova sointu: puristavat mallit hiljentävät
+            std::printf ("Saturaatio %d: taso %+.1f dB, ero %.2f%s\n", m, db, diff, bad ? "  VIRHE" : "");
+            if (bad) ++fails;
+        }
+    }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);
     return fails ? 1 : 0;
 }

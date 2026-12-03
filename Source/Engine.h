@@ -7,7 +7,7 @@
 //   ENV 1 (suodin, PWM), ENV 2 (VCA), pitch-envelope, glide, 2 × LFO (viive, tempo, retrig)
 // Analogisuus: jokaisella äänipaikalla oma "äänikortti" (virityspoikkeama, cutoffin ja verhojen hajonta),
 //   oskillaattorien hidas ryömintä ja suotimien komponenttihajonta.
-// Efektit (globaalit): särö -> Juno-chorus (I / II / I+II) -> phaser -> delay -> kaiku.
+// Efektit (globaalit): särö -> saturaatio -> Juno-chorus (I / II / I+II) -> phaser -> delay -> kaiku.
 //
 // Oskillaattorit ovat PolyBLEP-korjattuja yhden näytteen viiveellä, joten myös sync-hypyt ja
 // PWM-sahan reunat ovat kaistarajattuja.
@@ -23,6 +23,7 @@
 #include "Delays.h"
 #include "Supersaw.h"
 #include "JunoChorus.h"
+#include "Saturate.h"   // kirjasto: saturaatio (nauha, putki, muuntaja, konsoli)
 
 namespace jp
 {
@@ -96,6 +97,7 @@ struct Params
     int voiceMode = vmPoly, voices = 8, unison = 1;
     float detune = 0.3f, spread = 0.6f, analog = 0.35f;
     int distType = 0; float dist = 0.5f, distTone = 0.5f, distMix = 0.0f;
+    int satModel = 0; float satDrive = 0.4f, satChar = 0.5f;   // 0 = pois, 1.. = kfx::SatModel + 1
     int chorus = 0;                          // 0 pois, 1 I, 2 II, 3 I+II
     float phAmt = 0.0f; int phRate = 2; float phFb = 0.4f;
     int dlTime = 6, dlMode = 1; float dlFb = 0.35f, dlMix = 0.0f;
@@ -661,6 +663,7 @@ public:
         fs = sampleRate;
         for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i);
         for (auto& d : dist) d.prepare (fs);
+        sat.setFixedLatency (true); sat.prepare (fs);
         chorus.prepare (fs);
         for (auto& ph : phaser) ph.prepare (fs);
         delay.prepare (fs, 6.0);
@@ -676,7 +679,7 @@ public:
         allNotesOff (true);
         applyFx();
     }
-    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency(); }
+    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency() + kfx::Saturaatio::latency(); }
 
     void setParams (const Params& np)
     {
@@ -856,6 +859,7 @@ public:
         {
             float l = L[i], r = R[i];
             if (doDist) { l = dist[0].process (l); r = dist[1].process (r); }
+            { double sl = l, sr = r; sat.process (sl, sr); l = (float) sl; r = (float) sr; }   // vakioviive myös pois päältä
             chorus.process (l, r);
             if (doPh)
             {
@@ -910,6 +914,7 @@ private:
     Rng grng;
 
     kfx::Dist dist[2];
+    kfx::Saturaatio sat;
     kfx::JunoChorus chorus;
     kfx::Phaser phaser[2];
     kfx::Perusviive delay;
@@ -923,6 +928,11 @@ private:
     void applyFx()
     {
         for (auto& d : dist) d.set (p.dist, p.distTone, p.distMix, p.distType, 800.0, 0.0);
+        {
+            kfx::Saturaatio::Params sp;
+            sp.model = std::max (0, p.satModel - 1); sp.drive = p.satModel > 0 ? p.satDrive : 0.0; sp.character = p.satChar;
+            sat.set (sp);
+        }
         chorus.setMode (p.chorus);
         for (auto& ph : phaser) ph.set (p.phAmt, p.phRate, p.phFb);
         delay.set (std::min (5.9, kfx::beatsToSeconds (bpm, delayBeats (p.dlTime))), 1.0, p.dlFb, p.dlMix);
