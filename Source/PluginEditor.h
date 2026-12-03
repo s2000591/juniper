@@ -99,7 +99,7 @@ private:
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> comboAtts;
     std::vector<std::unique_ptr<ChoiceButtons>> buttonGroups;
     std::map<juce::String, juce::Component*> byId;
-    std::vector<Section> rows[2];
+    std::vector<Section> rows[3];
 
     juce::ComboBox presetBox;
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };

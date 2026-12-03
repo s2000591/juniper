@@ -11,9 +11,9 @@ const Colour panelTop (0xff232326), panelBot (0xff1a1a1c), headerBg (0xff111113)
              ledOn (0xffff3b26), ledOff (0xff40130d), lcdBg (0xff120605), lcdInk (0xffff5a36);
 const Colour cRed (0xffd2462f), cOrange (0xffe8842e), cYellow (0xffe7c23c), cBlue (0xff3f7fca), cTeal (0xff3aa39a);
 
-constexpr int kCol = 38;        // liukusäätimen sarakkeen leveys
+constexpr int kCol = 46;        // liukusäätimen sarakkeen leveys
 constexpr int kPad = 10, kGap = 8, kMargin = 12;
-constexpr int kHeader = 78, kRowH = 268, kBarH = 22, kStripH = 46, kLabelH = 14;
+constexpr int kHeader = 78, kRowH = 268, kBarH = 22, kStripH = 48, kLabelH = 16;
 
 Font uiFont (float size, bool bold = true) { return Font (FontOptions (size, bold ? Font::bold : Font::plain)); }
 } // namespace
@@ -242,7 +242,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     auto bw = [] (ChoiceButtons* b) { return b->preferredWidth(); };
     const StringArray octs { "32'", "16'", "8'", "4'", "2'" };
 
-    // ---- rivi 1: DCO:t, mikseri, sävel, LFO:t
+    // ---- rivi 1: DCO:t, mikseri, sävel
     for (int o = 0; o < 2; ++o)
     {
         const String pre = "o" + String (o + 1);
@@ -282,7 +282,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     {
         const String pre = "l" + String (l + 1);
         auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
-        auto& s = section (0, l == 0 ? "LFO 1" : "LFO 2", cBlue);
+        auto& s = section (1, l == 0 ? "LFO 1" : "LFO 2", cBlue);
         s.faders = { fader (id ("rate"), "NOPEUS", cBlue), fader (id ("delay"), "VIIVE", cBlue), fader (id ("pitch"), "SÄVEL", cBlue),
                      fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue) };
         auto* sh = combo (id ("shape"));
@@ -292,12 +292,12 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     }
 
     {
-        auto& s = section (0, "SOINTU", cYellow);
+        auto& s = section (1, "SOINTU", cYellow);
         s.faders = { fader ("chord1", "OMA 1", cYellow), fader ("chord2", "OMA 2", cYellow), fader ("chord3", "OMA 3", cYellow) };
         s.strip = { item (combo ("chord"), "CHORD MEMORY", 120) };
     }
 
-    // ---- rivi 2: suodin, verhot, äänet, efektit
+    // ---- rivi 2: LFO:t, sointu, suodin, ENV 1; rivi 3: VCA, äänet, efektit
     {
         auto& s = section (1, "SUODIN", cRed);
         s.faders = { fader ("cutoff", "CUTOFF", cRed), fader ("reso", "RESO", cRed), fader ("drive", "DRIVE", cRed),
@@ -311,44 +311,44 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         s.faders = { fader ("e1a", "A", cOrange), fader ("e1d", "D", cOrange), fader ("e1s", "S", cOrange), fader ("e1r", "R", cOrange) };
     }
     {
-        auto& s = section (1, "ENV 2 / VCA", cOrange);
+        auto& s = section (2, "ENV 2 / VCA", cOrange);
         s.faders = { fader ("e2a", "A", cOrange), fader ("e2d", "D", cOrange), fader ("e2s", "S", cOrange), fader ("e2r", "R", cOrange),
                      fader ("velAmp", "VEL", cOrange) };
     }
     {
-        auto& s = section (1, "ÄÄNET", cYellow);
+        auto& s = section (2, "ÄÄNET", cYellow);
         s.faders = { fader ("voices", "ÄÄNIÄ", cYellow), fader ("unison", "UNISON", cYellow), fader ("detune", "DETUNE", cYellow),
                      fader ("spread", "LEVEYS", cYellow), fader ("analog", "ANALOG", cYellow) };
         auto* vm = buttons ("vmode", { "POLY", "MONO", "LEG" }, 36);
         s.strip = { item (vm, "TILA", bw (vm)) };
     }
     {
-        auto& s = section (1, "SÄRÖ", cBlue);
+        auto& s = section (2, "SÄRÖ", cBlue);
         s.faders = { fader ("dist", "SÄRÖ", cBlue), fader ("distTone", "SÄVY", cBlue), fader ("distMix", "MIX", cBlue) };
         s.strip = { item (combo ("distType"), "TYYPPI", 104) };
     }
     {
-        auto& s = section (1, "CHORUS", cTeal);
+        auto& s = section (2, "CHORUS", cTeal);
         auto* ch = buttons ("chorus", { "I", "II" }, 32, ChoiceButtons::Bits);
         s.strip = { item (ch, "", bw (ch)) };
     }
     {
-        auto& s = section (1, "PHASER", cTeal);
+        auto& s = section (2, "PHASER", cTeal);
         s.faders = { fader ("phAmt", "MÄÄRÄ", cTeal), fader ("phFb", "FB", cTeal) };
         s.strip = { item (combo ("phRate"), "NOPEUS", 74) };
     }
     {
-        auto& s = section (1, "DELAY", cTeal);
+        auto& s = section (2, "DELAY", cTeal);
         s.faders = { fader ("dlFb", "FB", cTeal), fader ("dlMix", "MIX", cTeal) };
         s.strip = { item (combo ("dlTime"), "AIKA", 62), item (combo ("dlMode"), "TILA", 78) };
     }
     {
-        auto& s = section (1, "KAIKU", cTeal);
+        auto& s = section (2, "KAIKU", cTeal);
         s.faders = { fader ("rvTime", "PITUUS", cTeal), fader ("rvMix", "MIX", cTeal), fader ("rvWidth", "LEVEYS", cTeal) };
         s.strip = { item (combo ("rvType"), "TYYPPI", 96) };
     }
     {
-        auto& s = section (1, "ULOS", cRed);
+        auto& s = section (2, "ULOS", cRed);
         s.faders = { fader ("volume", "VOL", cRed) };
     }
 
@@ -399,10 +399,10 @@ void JuniperEditor::layoutContent()
         need = jmax (need, w);
     }
     contentW = need + 2 * kMargin;
-    contentH = kHeader + 2 * kRowH + kGap + kMargin;
+    contentH = kHeader + 3 * kRowH + 2 * kGap + kMargin;
     content.setBounds (0, 0, contentW, contentH);
 
-    for (int ri = 0; ri < 2; ++ri)
+    for (int ri = 0; ri < 3; ++ri)
     {
         auto& r = rows[ri];
         int w = 0;
@@ -516,15 +516,15 @@ void JuniperEditor::paintContent (Graphics& g)
 
             // nauhan otsikot
             g.setColour (dim);
-            g.setFont (uiFont (9.5f));
+            g.setFont (uiFont (10.5f));
             for (auto& it : s.strip)
                 if (it.caption.isNotEmpty())
                     g.drawText (it.caption, it.comp->getX() - 2, it.comp->getY() - (dynamic_cast<ComboBox*> (it.comp) ? 19 : 13),
-                                it.width + 20, 12, Justification::centredLeft);
+                                it.width + 20, 13, Justification::centredLeft);
 
             // liukusäädinten nimet
             g.setColour (ink);
-            g.setFont (uiFont (9.5f));
+            g.setFont (uiFont (11.5f));
             for (auto* f : s.faders)
             {
                 const auto sb = f->slider.getBounds();

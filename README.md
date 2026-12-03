@@ -173,5 +173,6 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **3.12.2026, v0.4.1:** käyttöliittymä kolmeen riviin, liukusäätimet harvemmassa ja nimet isommalla.
 - **3.12.2026, v0.4.0:** mikseriin **ALKUVAIHE** (VAP / REUNA / NOLLA). Idea psytrance-kick + basso -videosta: kun basson
   oskillaattori alkaa joka nuotilla samasta kohdasta, basson ja kickin hännän summa on joka iskulla sama.
