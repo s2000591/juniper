@@ -31,7 +31,8 @@ constexpr double kPi = 3.14159265358979323846;
 
 // uudet tyypit aina loppuun (presetit viittaavat numeroon)
 enum FilterType { fIr3109 = 0, fMoog, fSem, fMs20, fPolivoks, fWasp, fSteiner, fVcs3, fZPlane, fSerge,
-                  fKumiankka, fVillapaita, fKatkarapuLP, fKatkarapuBP, fKatkarapuHP, fAvaruusradio, fCount };
+                  fKumiankka, fVillapaita, fKatkarapuLP, fKatkarapuBP, fKatkarapuHP, fAvaruusradio,
+                  fMuovi12, fMuovi24, fMuoviMoog, fCount };
 enum LfoShape { lSine = 0, lTri, lSawUp, lSawDown, lSquare, lSH, lShapeCount };
 enum PwmSrc { pLfo1 = 0, pLfo2, pEnv1, pManual };
 enum VoiceMode { vmPoly = 0, vmMono, vmLegato };
@@ -236,6 +237,7 @@ struct VoiceFilter
     kh::VillapaitaFilter vil;
     kh::KatkarapuFilter kat;
     kh::AvaruusradioFilter ar;
+    kh::MuoviFilter muo;       // 2000-luvun alun "muovinen" digitaalinen suodin (vertailukohta)
     int type = -1;
 
     static int classicOf (int t)
@@ -248,7 +250,7 @@ struct VoiceFilter
     static double gain (int t)
     {
         static const double g[fCount] = { 1.0, 1.0, 0.63, 0.6, 0.6, 0.575, 0.575, 2.3, 0.53, 2.0,
-                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0 };
+                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0, 0.51, 0.46, 1.11 };
         return g[std::clamp (t, 0, fCount - 1)];
     }
     void prepare (double fs, uint32_t seed)
@@ -256,6 +258,7 @@ struct VoiceFilter
         cls.prepare (fs, seed);
         kum.prepare (fs); vil.prepare (fs); kat.prepare (fs);
         ar.prepare (fs); ar.setSeed (seed); ar.setRadio (0.0); ar.setRate (5.0);
+        muo.prepare (fs);
         type = -1;
     }
     void setType (int t)
@@ -266,6 +269,7 @@ struct VoiceFilter
         else if (t == fKumiankka) kum.reset();
         else if (t == fVillapaita) vil.reset();
         else if (t == fAvaruusradio) ar.reset();
+        else if (t >= fMuovi12) { muo.setMode (t - fMuovi12); muo.reset(); }
         else kat.reset();
     }
     void reset() { const int t = type; type = -1; setType (t); }
@@ -276,6 +280,7 @@ struct VoiceFilter
             case fKumiankka: kum.set (c, reso, drive); break;
             case fVillapaita: vil.setAcid (luonne); vil.set (c, reso, 0.35 + 0.65 * drive); break;
             case fKatkarapuLP: case fKatkarapuBP: case fKatkarapuHP: kat.set (c, reso, drive); break;
+            case fMuovi12: case fMuovi24: case fMuoviMoog: muo.set (c, reso, drive); break;
             case fAvaruusradio:
             {
                 // cutoff valitsee vokaalin (a ... u), Luonne = mutina, Drive = huono kuuluvuus
@@ -299,6 +304,7 @@ struct VoiceFilter
             case fKatkarapuBP: return g * kat.process (x).bp;
             case fKatkarapuHP: return g * kat.process (x).hp;
             case fAvaruusradio: return g * ar.process (x);
+            case fMuovi12: case fMuovi24: case fMuoviMoog: return g * muo.process (x);
             default: return g * cls.process (x);
         }
     }

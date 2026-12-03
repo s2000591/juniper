@@ -618,7 +618,9 @@ void JuniperEditor::setTooltips()
     tip ("ftype", "Suodintyyppi kirjastosta. IR3109 = Junon oma. Moog lämmin, SEM pehmeä (LUONNE = LP-lovi-HP), MS-20 kirkuu, Polivoks rämisee, "
                   "Wasp surisee, Steiner-Parker kirkuu aggressiivisesti, VCS3 ohut ja huojuva, Z-plane = E-mun morph (LUONNE), Serge = soiva "
                   "kaistanpäästö, Kumiankka = 303, Villapaita (LUONNE = acid), Katkarapu LP/BP/HP, Avaruusradio = vokaalisuodin "
-                  "(cutoff valitsee vokaalin, LUONNE = mutina, DRIVE = huono kuuluvuus).");
+                  "(cutoff valitsee vokaalin, LUONNE = mutina, DRIVE = huono kuuluvuus). Muovi (2002) = tahallisesti 2000-luvun alun "
+                  "\"muovinen\" digitaalinen suodin vertailukohdaksi: biquad 12/24 dB tai musicdsp-Moog, porrastuu moduloidessa, "
+                  "kova leikkaus (DRIVE).");
     tip ("hpf", "Junon HPF: 0 = bassokorostus, 1 = ohi, 2 ja 3 = ohentaa alapäätä.");
     tip ("cutoff", "Suotimen rajataajuus."); tip ("reso", "Resonanssi.");
     tip ("drive", "Suotimen sisäinen särö / tulovahvistus (riippuu tyypistä).");
