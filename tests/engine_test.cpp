@@ -232,6 +232,27 @@ int main (int argc, char** argv)
             if (bad) ++fails;
         }
     }
+    {   // alkuvaihe: REUNA/NOLLA = nuotit alkavat samasta kohdasta, VAP = DCO jatkaa siitä mihin edellinen nuotti jäi.
+        // Sama ääni (mono) soittaa kolme nuottia; verrataan 2. ja 3. alkua (molempia edeltää nuotti, joten globaalin
+        // ketjun tila on samankaltainen; pieni jäännösero tulee efektien ja DC-eston hännästä).
+        auto d23 = [&] (int mode, int uni)
+        {
+            Params p; p.oscStart = mode; p.voiceMode = vmMono; p.analog = 0.0f; p.sub = 0.5f; p.unison = uni;
+            auto r = render (p, { { 0.1, 36, true, 0.9f }, { 0.2137, 36, false, 0 }, { 1.5, 36, true, 0.9f }, { 1.6411, 36, false, 0 },
+                                  { 2.9, 36, true, 0.9f }, { 3.0, 36, false, 0 } }, 3.0);
+            const size_t a = (size_t) std::lround (1.5 * SR), b = (size_t) std::lround (2.9 * SR);
+            double d = 0, e = 0;
+            for (size_t i = 0; i < 2000; ++i) { d += std::abs (r.L[a + i] - r.L[b + i]); e += std::abs (r.L[a + i]); }
+            return d / std::max (1e-9, e);
+        };
+        for (int uni : { 1, 3 })
+        {
+            const double fr = d23 (osFree, uni), ed = d23 (osEdge, uni), ze = d23 (osZero, uni);
+            const bool bad = ! (fr > 0.5 && ed < 0.2 && ze < 0.2);
+            std::printf ("Alkuvaihe unison %d: ero nuottien välillä vapaa %.3f  reuna %.3f  nolla %.3f%s\n", uni, fr, ed, ze, bad ? "  VIRHE" : "");
+            if (bad) ++fails;
+        }
+    }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);
     return fails ? 1 : 0;
 }

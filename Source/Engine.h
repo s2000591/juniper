@@ -35,6 +35,9 @@ enum LfoShape { lSine = 0, lTri, lSawUp, lSawDown, lSquare, lSH, lShapeCount };
 enum PwmSrc { pLfo1 = 0, pLfo2, pEnv1, pManual };
 enum VoiceMode { vmPoly = 0, vmMono, vmLegato };
 enum GlideMode { gOff = 0, gAlways, gLegato };
+// DCO:iden alkuvaihe uudella nuotilla (legato ei koskaan nollaa): vapaa (kuten Juno), sahan reunasta (terävä,
+// aina samanlainen isku: esim. psytrance-basso kickin perään) tai sahan nollakohdasta (pehmeä, napsuton, aina sama)
+enum OscStart { osFree = 0, osEdge, osZero, osCount };
 
 // LFO:n tahdistus (iskuina); 0 = vapaa (Hz)
 inline double syncBeats (int idx)
@@ -80,6 +83,7 @@ struct Params
     float ssDet = 0.5f, ssMix = 0.6f;        // supersahan detune ja mix (molemmat DCO:t)
     bool alias = false;                      // oskillaattorit ilman BLEP-korjausta (lofi, supersaha JP-tilaan)
     int subOct = 0;                          // 0 = −1 okt, 1 = −2 okt
+    int oscStart = osFree;                   // OscStart
     float glide = 0.0f; int glideMode = gOff;
     float penvAmt = 0.0f, penvTime = 0.3f; int penvDest = 0; // 0 = molemmat, 1 = osc 2
     float bend = 2.0f, mwVib = 0.5f;         // taivutusalue (st), modulaatiopyörä -> vibrato (st)
@@ -365,9 +369,24 @@ public:
         {
             filt[0].reset(); filt[1].reset(); y1L = y1R = 0;
             // unison: kopiot satunnaisesta vaiheesta, ettei iskuun tule toistuvaa vaihepyyhkäisyä
-            if (p.unison > 1) for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
+            if (p.unison > 1 && p.oscStart == osFree) for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
         }
+        if (p.oscStart != osFree && (retrigger || ! wasOn)) resetPhase (p);
         ctr = 0;
+    }
+    // alkuvaihe: kopio 0 alkaa valitusta kohdasta, unisonin muut kultaisen leikkauksen välein (sama joka nuotilla)
+    void resetPhase (const Params& p)
+    {
+        const double base = p.oscStart == osEdge ? 0.0 : 0.5;
+        for (int o = 0; o < 2; ++o)
+            for (int k = 0; k < kMaxUni; ++k)
+            {
+                auto& d = osc[(size_t) o][(size_t) k];
+                d.ph = std::fmod (base + 0.6180339887 * k, 1.0);
+                d.y1 = sh[o].at (d.ph);
+                ss[o][k].reset ((uint32_t) (idx * 97 + o * 31 + k * 7 + 5));
+            }
+        subO.ph = 0.0; subO.y1 = subShape.at (0.0);
     }
     // legato: sävel vaihtuu, verhokäyrät jatkavat
     void legatoTo (int note_, bool glide, const Params& p)

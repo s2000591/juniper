@@ -267,7 +267,8 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
                      fader ("noise", "KOHINA", cOrange), fader ("ssDet", "S-DET", cOrange), fader ("ssMix", "S-MIX", cOrange) };
         auto* so = buttons ("subOct", { "-1", "-2" }, 28);
         auto* al = buttons ("alias", { "ALIAS" }, 48, ChoiceButtons::Toggle);
-        s.strip = { item (so, "SUB-OKT.", bw (so)), item (al, "LOFI", 48) };
+        auto* st = buttons ("oscStart", { "VAP", "REUNA", "NOLLA" }, 40);
+        s.strip = { item (so, "SUB-OKT.", bw (so)), item (al, "LOFI", 48), item (st, "ALKUVAIHE", bw (st)) };
     }
     {
         auto& s = section (0, "SÄVEL", cYellow);
@@ -586,6 +587,9 @@ void JuniperEditor::setTooltips()
     tip ("sync", "Hard sync: DCO 1 aloittaa DCO 2:n jakson alusta. Kuuluu, kun DCO 2 on viritetty ylemmäs. Kokeile P-ENV:iä kohteella 2.");
     tip ("lvl1", "DCO 1:n taso."); tip ("lvl2", "DCO 2:n taso.");
     tip ("sub", "Sub-oskillaattori: kantti oktaavin (tai kaksi) DCO 1:n alapuolella, kuten Junossa.");
+    tip ("oscStart", "Oskillaattorien alkuvaihe uudella nuotilla (legato jatkaa aina). VAP = vapaa kuten Junossa, isku vaihtelee. "
+                     "REUNA = joka nuotti alkaa sahan reunasta: terävä ja aina samanlainen isku (psytrance-basso kickin perään). "
+                     "NOLLA = pehmeä, napsuton alku, aina samanlainen. Koskee DCO:ita, supersahaa ja subia.");
     tip ("subOct", "Sub oktaavin (−1) tai kahden oktaavin (−2) alapuolella.");
     tip ("noise", "Valkoinen kohina.");
     tip ("glide", "Portamento: aika, jossa sävel liukuu edellisestä nuotista uuteen.");

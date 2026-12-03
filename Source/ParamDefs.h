@@ -78,6 +78,7 @@ inline const Names& chordNames()
     return n;
 }
 inline const Names& superNames() { static const Names n { "Saha", "Super" }; return n; }
+inline const Names& oscStartNames() { static const Names n { "Vapaa", "Reunasta", "Nollasta" }; return n; }
 inline const Names& aliasNames() { static const Names n { "Siisti", "Aliasoi" }; return n; }
 inline const Names& retrigNames() { static const Names n { "Vapaa", "Nuotti" }; return n; }
 
@@ -150,6 +151,7 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "o2super", "Osc 2 supersaha", 0, 1, 0, 0, fmChoice, &superNames(), JP_SET (p.osc[1].super = v > 0.5f) });
         v.push_back ({ "ssDet", "Super-detune", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.ssDet = v) });
         v.push_back ({ "alias", "Aliasointi", 0, 1, 0, 0, fmChoice, &aliasNames(), JP_SET (p.alias = v > 0.5f) });
+        v.push_back ({ "oscStart", "Alkuvaihe", 0, 2, 0, 0, fmChoice, &oscStartNames(), JP_SET (p.oscStart = toI (v)) });
         v.push_back ({ "ssMix", "Super-mix", 0, 1, 0.6f, 0, fmPct, nullptr, JP_SET (p.ssMix = v) });
         v.push_back ({ "sync", "Sync", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.sync = v > 0.5f) });
         // MIKSERI
