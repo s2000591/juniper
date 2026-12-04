@@ -21,6 +21,12 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
 5. **Säätimien väri:** nyt vaaleanharmaat; tummemmat / taustaan paremmin sopivat. **Tehty v0.6.0** (grafiitti, raidan värinen viiva).
 6. **Hoover-ääni mallina:** kuiva Alpha Juno -sample ("What The", Eric Persing). Ehdokas: Hardball Recordsin ilmainen
    Hoover Sound Bank (Alpha Juno 2, ei efektejä). Käyttäjä lataa ja liittää; analysoidaan kuten Pumin samplepaketit.
+   **Tehty v0.6.0:** käyttäjä liitti Synthmanian B86 What the -demon. Löydös: pidetyissä kohdissa pääsävelen harmoniset
+   ovat perustaajuuden 4:n kerrannaisissa, eli pääsävel soi kaksi oktaavia alimman sävelen yläpuolella; alla
+   −1 ja −2 oktaavin osat. Vanha Hoover-preset: alaoktaavit ja diskantti puuttuivat (yli 4 kHz −20..−30 dB liian
+   tumma), leveys liian suuri. Uusi preset Hoover (Alpha): ylä-spektri 1-10 kHz noin 2 dB:n sisällä, pääsävelen
+   harmoniset 1-4 dB:n sisällä, PWM-pyörre 9,1 Hz (alkup. 9,5 Hz). Jää: −1 oktaavin osa noin 8 dB liian hiljaa
+   (sub on jo täysillä) ja alkuperäinen on kapeampi (S/M −19 vs −12 dB).
 7. **MS-20-suodin liian kesy** verrattuna alkuperäiseen (resonanssin kirkuna ja särö). Katsotaan, kun ehditään.
 8. **Sub-oskillaattori:** "kiva jos saat johonkin ängettyä, riittää pelkkä kantti". Huom: Juniperissa on jo SUB
    (MIKSERI: SUB + SUB-OKT −1 / −2, kantti). Tarkistetaan, tarkoittiko käyttäjä toista synaa (esim. Happo).

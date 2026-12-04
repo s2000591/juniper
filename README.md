@@ -140,6 +140,7 @@ Näytteet on renderöity moottorista (`tests/engine_test.cpp`), ja tasot on norm
 | 86 | Avautuva seinä | [`p85_avautuva_seina.mp3`](samples/p85_avautuva_seina.mp3) |
 | 87 | Punainen seinä | [`p86_punainen_seina.mp3`](samples/p86_punainen_seina.mp3) |
 | 88 | Stereoseinä-liidi | [`p87_stereoseina_liidi.mp3`](samples/p87_stereoseina_liidi.mp3) |
+| 89 | Hoover (Alpha) | [`p88_hoover_alpha.mp3`](samples/p88_hoover_alpha.mp3) |
 
 Presetit 72–85 on sovitettu Old School Euphoria -näytepaketin (SampleRadar) sointuiskuihin ja jousiin
 `tools/match.cpp`:llä: haku lähti Init-presetistä, LFO → sävel kiinnitettiin nollaan ja stabeille
@@ -183,7 +184,8 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 - **4.12.2026, v0.6.0:** testauspalaute (docs/PALAUTE.md). **Arpeggiaattori** (ARP-osio) ja **exciter** (efektiketjussa
   phaserin jälkeen). Käyttöliittymä neljään riviin signaalin kulun mukaan (ENV 1 suotimen vieressä, efektit omalla
   rivillään äänen järjestyksessä), liukusäätimien nupit tummiksi ja hieman pienemmiksi, nimet isommiksi,
-  DCO:iden ja mikserin aallot kuvina, valikoihin ◀ ▶, LUONNE himmenee, kun suodin ei käytä sitä.
+  DCO:iden ja mikserin aallot kuvina, valikoihin ◀ ▶, LUONNE himmenee, kun suodin ei käytä sitä. Uusi preset
+  **Hoover (Alpha)**, sovitettu Alpha Juno-2:n What the -patchiin (pääsävelen harmoniset, kaksi alaoktaavia, diskantti).
 - **3.12.2026, v0.5.0:** **Saturaatio** särön jälkeen (nauha, putki, muuntaja, konsoli). Särö-osio levisi kahdella liukusäätimellä (ikkuna noin 1430 px leveä).
 - **3.12.2026, v0.4.1:** käyttöliittymä kolmeen riviin, liukusäätimet harvemmassa ja nimet isommalla.
 - **3.12.2026, v0.4.0:** mikseriin **ALKUVAIHE** (VAP / REUNA / NOLLA). Idea psytrance-kick + basso -videosta: kun basson

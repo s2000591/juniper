@@ -404,6 +404,18 @@ inline const std::vector<Preset>& presets()
         { "Stereoseinä-liidi", dMelody, 69, { { "o2saw", 1 }, { "o2oct", 3 }, { "lvl2", 0.5f }, { "o2fine", 4 }, { "unison", 5 }, { "detune", 0.6f }, { "spread", 0.7f },
             { "cutoff", 6000 }, { "reso", 0.2f }, { "envAmt", 0.3f }, { "e1d", 0.4f }, { "e1s", 0.4f }, { "e2r", 0.3f }, { "chorus", 0 },
             { "dlTime", 5 }, { "dlFb", 0.4f }, { "dlMix", 0.25f }, { "rvMix", 0.2f }, { "volume", -2 } } },
+        // 4.12.2026: sovitettu Alpha Juno-2:n tehdaspatchiin B86 "What the" (Synthmanian demo, pidetyt kohdat):
+        // pääsävel 8' (tuplasaha + vähän sahaa), DCO 2 32' (kaksi oktaavia alas) ja sub −1 okt, suodin auki, PWM 9,5 Hz
+        { "Hoover (Alpha)", dHoover, 50, {
+            { "o1saw", 0.19f }, { "o1pwsaw", 0.98f }, { "o1pw", 0.55f }, { "o1pwm", 0.53f },
+            { "o2saw", 0.31f }, { "o2pwsaw", 0 }, { "o2pulse", 0.88f }, { "o2pw", 0.08f }, { "o2oct", 0 },
+            { "lvl2", 0.35f }, { "sub", 0.99f },
+            { "glide", 0.12f }, { "penvAmt", -12 }, { "penvTime", 0.35f }, { "bend", 12 },
+            { "l1rate", 9.5f }, { "l1retrig", 0 }, { "l2rate", 0.7f },
+            { "cutoff", 20000 }, { "reso", 0.31f }, { "envAmt", 0.2f }, { "e1d", 0.8f }, { "e1s", 0.4f },
+            { "e2a", 0.004f }, { "e2s", 1 }, { "e2r", 0.25f },
+            { "vmode", 2 }, { "unison", 3 }, { "detune", 0.11f }, { "spread", 0.21f },
+            { "chorus", 3 }, { "rvMix", 0.17f }, { "rvTime", 0.4f }, { "volume", 2.5f } } },
     };
     return p;
 }
