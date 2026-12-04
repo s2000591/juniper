@@ -82,6 +82,9 @@ inline const Names& chordNames()
 inline const Names& superNames() { static const Names n { "Saha", "Super" }; return n; }
 inline const Names& oscStartNames() { static const Names n { "Vapaa", "Reunasta", "Nollasta" }; return n; }
 inline const Names& aliasNames() { static const Names n { "Siisti", "Aliasoi" }; return n; }
+inline const Names& onOffNames() { static const Names n { "Pois", "Päällä" }; return n; }
+inline const Names& arpModeNames() { static const Names n { "Ylös", "Alas", "Ylös-alas", "Satunnainen", "Soittojärjestys" }; return n; }
+inline const Names& arpRateNames() { static const Names n { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }; return n; }
 inline const Names& retrigNames() { static const Names n { "Vapaa", "Nuotti" }; return n; }
 
 #define JP_SET(expr) +[] (Params& p, float x) { const float v = x; expr; }
@@ -218,6 +221,15 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "chord1", "Oma sointu 1", -24, 24, 7, 0, fmSt, nullptr, JP_SET (p.chordIv[0] = toI (v)) });
         v.push_back ({ "chord2", "Oma sointu 2", -24, 24, 12, 0, fmSt, nullptr, JP_SET (p.chordIv[1] = toI (v)) });
         v.push_back ({ "chord3", "Oma sointu 3", -24, 24, 0, 0, fmSt, nullptr, JP_SET (p.chordIv[2] = toI (v)) });
+        // lisätty 4.12.2026: exciter ja arpeggiaattori
+        v.push_back ({ "excAmt", "Exciter", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.excAmt = v) });
+        v.push_back ({ "excHz", "Exciter-taajuus", 1000, 10000, 3000, -1, fmHz, nullptr, JP_SET (p.excHz = v) });
+        v.push_back ({ "arpOn", "Arpeggiaattori", 0, 1, 0, 0, fmChoice, &onOffNames(), JP_SET (p.arpOn = v > 0.5f) });
+        v.push_back ({ "arpMode", "Arp-tila", 0, (float) amCount - 1, 0, 0, fmChoice, &arpModeNames(), JP_SET (p.arpMode = toI (v)) });
+        v.push_back ({ "arpRate", "Arp-tahti", 0, 5, 3, 0, fmChoice, &arpRateNames(), JP_SET (p.arpRate = toI (v)) });
+        v.push_back ({ "arpOct", "Arp-oktaavit", 1, 4, 1, 0, fmInt, nullptr, JP_SET (p.arpOct = toI (v)) });
+        v.push_back ({ "arpGate", "Arp-gate", 0.05f, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.arpGate = v) });
+        v.push_back ({ "arpLatch", "Arp-latch", 0, 1, 0, 0, fmChoice, &onOffNames(), JP_SET (p.arpLatch = v > 0.5f) });
         return v;
     }();
     return d;

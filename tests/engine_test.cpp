@@ -272,6 +272,73 @@ int main (int argc, char** argv)
             if (bad) ++fails;
         }
     }
+    {   // exciter: lisää diskanttia (derivaatan energia), 0 = täsmälleen ennallaan
+        auto one = [&] (float amt)
+        {
+            Params p; p.excAmt = amt; p.analog = 0.0f; p.oscStart = osEdge; p.cutoff = 6000;
+            return render (p, { { 0.05, 48, true, 0.9f }, { 0.5, 48, false, 0 } }, 0.6);
+        };
+        // diskantin osuus: kaksinkertainen yksinapainen ylipäästö 5 kHz / kokonaisenergia
+        auto bright = [] (const std::vector<float>& x)
+        {
+            const double a = 1.0 - std::exp (-2.0 * 3.14159265 * 5000.0 / SR);
+            double z1 = 0, z2 = 0, h = 0, e = 0;
+            for (float v : x) { z1 += a * (v - z1); const double h1 = v - z1; z2 += a * (h1 - z2); const double h2 = h1 - z2; h += h2 * h2; e += (double) v * v; }
+            return 10 * std::log10 (h / std::max (1e-20, e));
+        };
+        const auto a = one (0.0f), b = one (0.6f);
+        const bool bad = b.bad || ! (bright (b.L) > bright (a.L) + 2.0) || b.peak > 1.5;
+        std::printf ("Exciter 60 %%: diskantti (yli 5 kHz) %+.1f dB, huippu %.2f%s\n", bright (b.L) - bright (a.L), b.peak, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+    }
+    {   // arpeggiaattori: 1/16 tempossa 128 (117 ms), ylös 2 oktaavia kolmella koskettimella; latch
+        auto onsets = [] (const std::vector<float>& x)
+        {
+            std::vector<double> t; double env = 0; bool up = false;
+            for (size_t i = 0; i < x.size(); ++i)
+            {
+                env = std::max ((double) std::abs (x[i]), env * 0.9995);
+                (void) up;
+            }
+            // nollanylitysten taajuus 10 ms:n ikkunoissa: uusi sävel = selvä hyppy
+            std::vector<double> f;
+            const int w = (int) (0.01 * SR);
+            for (size_t a = 0; a + (size_t) w < x.size(); a += (size_t) w)
+            {
+                int z = 0; for (size_t i = a + 1; i < a + (size_t) w; ++i) if (x[i - 1] < 0 && x[i] >= 0) ++z;
+                f.push_back (z / 0.01);
+            }
+            return f;
+        };
+        Params p; p.arpOn = true; p.arpRate = 3; p.arpOct = 2; p.arpGate = 0.5f; p.analog = 0.0f; p.cutoff = 3000; p.osc[0].saw = 1;
+        p.env2.a = 0.001f; p.env2.r = 0.01f; p.voiceMode = vmPoly;
+        auto r = render (p, { { 0.0, 48, true, 0.9f }, { 0.0, 52, true, 0.9f }, { 0.0, 55, true, 0.9f },
+                              { 1.0, 48, false, 0 }, { 1.0, 52, false, 0 }, { 1.0, 55, false, 0 } }, 1.4);
+        const double step = 60.0 / 128.0 / 4.0;
+        // askel k alkaa k*step (isäntä soittaa, ppq 0 -> ensimmäinen heti); mitataan taso askeleen alussa ja gaten jälkeen
+        auto lev = [&] (double a, double b) { double m = 0; for (size_t i = (size_t) (a * SR); i < (size_t) (b * SR) && i < r.L.size(); ++i) m = std::max (m, (double) std::abs (r.L[i])); return m; };
+        int sounding = 0, gaps = 0;
+        for (int k = 0; k < 8; ++k)
+        {
+            if (lev (k * step + 0.01, k * step + 0.04) > 0.02) ++sounding;
+            if (lev (k * step + 0.075, k * step + 0.11) < 0.01) ++gaps;
+        }
+        const double after = lev (1.2, 1.4);
+        // sävelet: nollanylityksistä (sahan perustaajuus): 1. askel C3 (130.8 Hz), 4. askel C4 (261.6 Hz)
+        auto zc = [&] (double a) { int z = 0; for (size_t i = (size_t) (a * SR) + 1; i < (size_t) ((a + 0.04) * SR); ++i) if (r.L[i - 1] < 0 && r.L[i] >= 0) ++z; return z / 0.04; };
+        const double f1 = zc (0.01), f4 = zc (3 * step + 0.01);
+        const bool bad = r.bad || sounding < 8 || gaps < 7 || after > 0.01 || ! (f4 > 1.6 * f1);
+        std::printf ("Arp: soivat askeleet %d/8, gate-tauot %d/8, vapautuksen jälkeen %.4f, 1. / 4. askel %.0f / %.0f Hz%s\n",
+                     sounding, gaps, after, f1, f4, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        (void) onsets;
+        p.arpLatch = true;
+        auto l = render (p, { { 0.0, 48, true, 0.9f }, { 0.3, 48, false, 0 } }, 1.0);
+        double late = 0; for (size_t i = (size_t) (0.6 * SR); i < l.L.size(); ++i) late = std::max (late, (double) std::abs (l.L[i]));
+        const bool bad2 = late < 0.02;
+        std::printf ("Arp LATCH: soi vapautuksen jälkeen %.3f%s\n", late, bad2 ? "  VIRHE" : "");
+        if (bad2) ++fails;
+    }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);
     return fails ? 1 : 0;
 }

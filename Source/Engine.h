@@ -47,6 +47,13 @@ inline double syncBeats (int idx)
     static const double b[] = { 0.0, 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0, 3.0, 1.5, 0.75 };
     return b[std::clamp (idx, 0, 13)];
 }
+// arpeggiaattorin tahti (iskuina): 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32
+inline double arpBeats (int idx)
+{
+    static const double b[] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
+    return b[std::clamp (idx, 0, 5)];
+}
+enum ArpMode { amUp = 0, amDown, amUpDown, amRandom, amPlayed, amCount };
 inline double delayBeats (int idx)
 {
     static const double b[] = { 0.25, 1.0 / 3.0, 0.375, 0.5, 2.0 / 3.0, 0.75, 1.0, 4.0 / 3.0, 1.5, 2.0, 4.0 };
@@ -107,6 +114,64 @@ struct Params
     int chord = 0;                           // chord memory: 0 = pois, muuten chordTable()-rivi
     int chordIv[3] = { 7, 12, 0 };           // Oma sointu: lisäsävelet puolisävelinä (0 = ei)
     float volumeDb = 0.0f;
+    float excAmt = 0.0f, excHz = 3000.0f;    // exciter (phaserin jälkeen, ennen delayta ja kaikua); 0 = pois
+    bool arpOn = false, arpLatch = false;    // arpeggiaattori
+    int arpMode = amUp, arpRate = 3, arpOct = 1;
+    float arpGate = 0.5f;
+};
+
+// ---------------------------------------------------------------------------
+// Exciter (Aphex-henkinen): ylipäästö (12 dB/okt) -> epäsymmetrinen särö -> ylipäästö uudelleen (särön alapään
+// tulot ja tasavirta pois) -> lisätään kuivaan. Lisää yläsäveliä taajuuden yläpuolelle; 0 = täysin ohi.
+class Herate
+{
+public:
+    void prepare (double fs_) { fs = fs_; for (auto& c : ch) c = {}; set (amount, hz); }
+    void set (double amt, double f)
+    {
+        amount = std::clamp (amt, 0.0, 1.0); hz = std::clamp (f, 500.0, 0.4 * fs);
+        hp (pre, hz); hp (post, hz);
+        atk = 1.0 - std::exp (-1.0 / (0.0005 * fs)); rel = 1.0 - std::exp (-1.0 / (0.03 * fs));
+    }
+    void process (float& l, float& r)
+    {
+        if (amount <= 0.0) return;
+        l = (float) tick (ch[0], l); r = (float) tick (ch[1], r);
+    }
+private:
+    struct Bq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
+    struct St { double x1 = 0, x2 = 0, y1 = 0, y2 = 0; };
+    struct Chan { St s[4]; double env = 0; };
+    double fs = 48000, amount = 0, hz = 3000;
+    Bq pre, post;
+    Chan ch[2];
+    void hp (Bq& q, double f)
+    {
+        const double w = 2.0 * 3.14159265358979 * f / fs, cw = std::cos (w), al = std::sin (w) / (2.0 * 0.7071);
+        const double a0 = 1.0 + al;
+        q.b0 = (1.0 + cw) / 2.0 / a0; q.b1 = -(1.0 + cw) / a0; q.b2 = q.b0; q.a1 = -2.0 * cw / a0; q.a2 = (1.0 - al) / a0;
+    }
+    static double run (const Bq& q, St& s, double x)
+    {
+        const double y = q.b0 * x + q.b1 * s.x1 + q.b2 * s.x2 - q.a1 * s.y1 - q.a2 * s.y2;
+        s.x2 = s.x1; s.x1 = x; s.y2 = s.y1; s.y1 = y;
+        return y;
+    }
+    double tick (Chan& c, double x)
+    {
+        double h = run (pre, c.s[0], x);
+        h = run (pre, c.s[1], h);                                  // 24 dB/okt: vain diskantti särkyy
+        // tasosta riippumaton särö: diskanttikaista normalisoidaan verhoseuraajalla, särötetään ja palautetaan
+        const double a = std::abs (h);
+        c.env += (a > c.env ? atk : rel) * (a - c.env);
+        const double u = h / (c.env + 1e-5);
+        const double k = 1.0 + 4.0 * amount;
+        const double y = std::tanh (k * u + 0.4 * k * u * std::abs (u)) * c.env;   // parittomat + parilliset
+        double o = run (post, c.s[2], y);
+        o = run (post, c.s[3], o);
+        return x + amount * 4.0 * o;
+    }
+    double atk = 0.1, rel = 0.001;
 };
 
 // ---------------------------------------------------------------------------
@@ -671,6 +736,7 @@ public:
         for (auto& d : dist) d.prepare (fs);
         sat.setFixedLatency (true); sat.prepare (fs);
         chorus.prepare (fs);
+        exciter.prepare (fs);
         for (auto& ph : phaser) ph.prepare (fs);
         delay.prepare (fs, 6.0);
         sali.prepare (fs, 11);
@@ -690,6 +756,8 @@ public:
     void setParams (const Params& np)
     {
         if (np.voiceMode != p.voiceMode) allNotesOff (false);
+        if (np.arpOn != p.arpOn) { arpStop(); arpN = 0; arpDown = 0; allNotesOff (false); }
+        if (! np.arpLatch && p.arpLatch && arpDown == 0) { arpStop(); arpN = 0; }   // LATCH pois: pidetyt pois
         p = np;
         applyFx();
     }
@@ -697,7 +765,7 @@ public:
     {
         bpm = bpm_ > 1.0 ? bpm_ : 120.0;
         playing = playing_;
-        if (playing_) ppq = ppq_;
+        if (playing_) { ppq = ppq_; arpClock = ppq_; }
     }
     void pitchBend (double norm) { bendNorm = std::clamp (norm, -1.0, 1.0); }
     void modWheel (double v) { mw = std::clamp (v, 0.0, 1.0); }
@@ -710,14 +778,18 @@ public:
                 if (v.sustained) { v.sustained = false; v.release(); }
     }
 
+    // soitetut nuotit: arpeggiaattorin kautta, jos se on päällä
+    void noteOn (int note, float vel) { if (p.arpOn) arpKeyDown (note, vel); else playNote (note, vel); }
+    void noteOff (int note) { if (p.arpOn) arpKeyUp (note); else stopNote (note); }
+
     // chord memory: perussävel + soinnun lisäsävelet (vain poly-tilassa)
-    void noteOn (int note, float vel)
+    void playNote (int note, float vel)
     {
         noteOnRaw (note, vel);
         int iv[4]; const int k = chordNotes (iv);
         for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOnRaw (note + iv[i], vel);
     }
-    void noteOff (int note)
+    void stopNote (int note)
     {
         noteOffRaw (note);
         int iv[4]; const int k = chordNotes (iv);
@@ -820,14 +892,37 @@ public:
             v.sustained = false;
             if (hard) v.kill(); else v.release();
         }
+        arpStop(); arpN = 0; arpDown = 0;
         if (hard)
         {
             chorus.prepare (fs);
+            exciter.prepare (fs);
             delay.reset(); sali.reset(); levy.reset(); huone.reset(); jousi.reset(); aukko.reset(); meri.reset();
         }
     }
 
+    // arpeggiaattori: lohko pilkotaan askelten ja gaten kohdista (näytetarkka)
     void render (float* L, float* R, int n)
+    {
+        if (! p.arpOn || arpN == 0) { arpClock += n * bpm / 60.0 / fs; renderBlock (L, R, n); return; }
+        const double bps = bpm / 60.0 / fs;   // iskua / näyte
+        int pos = 0;
+        while (pos < n)
+        {
+            // seuraava tapahtuma: askel tai gaten loppu
+            double nextB = arpNext;
+            if (arpCur >= 0 && arpOffAt < nextB) nextB = arpOffAt;
+            int k = (int) std::ceil ((nextB - arpClock) / bps - 1e-9);
+            k = std::clamp (k, 0, n - pos);
+            if (k > 0) { renderBlock (L + pos, R + pos, k); pos += k; arpClock += k * bps; }
+            if (pos >= n && arpClock < nextB - 1e-9) break;
+            if (arpCur >= 0 && arpClock >= arpOffAt - 1e-9) { stopNote (arpCur); arpCur = -1; }
+            if (arpClock >= arpNext - 1e-9) arpStep();
+            if (arpN == 0) { if (pos < n) { renderBlock (L + pos, R + pos, n - pos); arpClock += (n - pos) * bps; } return; }
+        }
+    }
+
+    void renderBlock (float* L, float* R, int n)
     {
         // globaalit LFO:t ohjausaskelittain (vapaa vaihe tai tahdistettuna isännän ppq:sta)
         const int steps = n / Voice::kCtl + 2;
@@ -858,7 +953,7 @@ public:
         for (auto& v : voices) v.render (L, R, n, c);
 
         const double vol = kMaster * std::pow (10.0, p.volumeDb / 20.0);
-        const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f;
+        const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f, doExc = p.excAmt > 0.001f;
         const double dPpq = bpm / 60.0 / fs;
         const double phOff = 0.25 * kfx::phaserQuarters (p.phRate);
         for (int i = 0; i < n; ++i)
@@ -872,6 +967,7 @@ public:
                 l = (float) phaser[0].process (l, ppq);
                 r = (float) phaser[1].process (r, ppq + phOff);
             }
+            if (doExc) exciter.process (l, r);
             if (doDl) delay.process (l, r);
             if (doRv)
             {
@@ -919,6 +1015,72 @@ private:
     double glfoPh[2] {}, glfoSh[2] {};
     Rng grng;
 
+    // arpeggiaattori: pidetyt koskettimet soittojärjestyksessä (LATCH: jäävät, kunnes uusi otteen aloitus)
+    std::array<int, 32> arpKey {}; std::array<float, 32> arpVel {};
+    int arpN = 0, arpDown = 0, arpIdx = 0, arpCur = -1;
+    double arpClock = 0.0, arpNext = 0.0, arpOffAt = 0.0;
+    Rng arpRng;
+    void arpKeyDown (int note, float vel)
+    {
+        if (p.arpLatch && arpDown == 0) arpN = 0;   // uusi ote korvaa lukitun
+        ++arpDown;
+        for (int i = 0; i < arpN; ++i) if (arpKey[(size_t) i] == note) { arpVel[(size_t) i] = vel; return; }
+        if (arpN == (int) arpKey.size()) return;
+        const bool start = arpN == 0;
+        arpKey[(size_t) arpN] = note; arpVel[(size_t) arpN] = vel; ++arpN;
+        if (start)
+        {
+            // pysähdyksissä heti, isännän soittaessa seuraavaan tahdin askeleeseen
+            const double sb = arpBeats (p.arpRate);
+            arpIdx = 0;
+            arpNext = playing ? std::ceil (arpClock / sb - 1e-6) * sb : arpClock;
+        }
+    }
+    void arpKeyUp (int note)
+    {
+        arpDown = std::max (0, arpDown - 1);
+        if (p.arpLatch) return;
+        for (int i = 0; i < arpN; ++i)
+            if (arpKey[(size_t) i] == note)
+            {
+                for (int j = i; j < arpN - 1; ++j) { arpKey[(size_t) j] = arpKey[(size_t) j + 1]; arpVel[(size_t) j] = arpVel[(size_t) j + 1]; }
+                --arpN; break;
+            }
+        if (arpN == 0) arpStop();
+    }
+    void arpStop() { if (arpCur >= 0) stopNote (arpCur); arpCur = -1; }
+    void arpStep()
+    {
+        const double sb = arpBeats (p.arpRate);
+        arpNext += sb;
+        if (arpNext <= arpClock) arpNext = arpClock + sb;
+        if (arpCur >= 0) { stopNote (arpCur); arpCur = -1; }
+        if (arpN == 0) return;
+        // sävelet: koskettimet (järjestettyinä tai soittojärjestyksessä) x oktaavit
+        int base[32]; float bv[32];
+        for (int i = 0; i < arpN; ++i) { base[i] = arpKey[(size_t) i]; bv[i] = arpVel[(size_t) i]; }
+        if (p.arpMode != amPlayed)
+            for (int i = 1; i < arpN; ++i)
+                for (int j = i; j > 0 && base[j] < base[j - 1]; --j) { std::swap (base[j], base[j - 1]); std::swap (bv[j], bv[j - 1]); }
+        const int oct = std::clamp (p.arpOct, 1, 4), len = arpN * oct;
+        int k = 0;
+        switch (p.arpMode)
+        {
+            case amDown: k = len - 1 - arpIdx % len; break;
+            case amUpDown: { const int per = std::max (1, 2 * len - 2); const int q = arpIdx % per; k = len == 1 ? 0 : (q < len ? q : per - q); break; }
+            case amRandom: k = (int) (arpRng.uni() * len) % len; break;
+            default: k = arpIdx % len; break;
+        }
+        ++arpIdx;
+        const int note = base[k % arpN] + 12 * (k / arpN);
+        if (note < 0 || note > 127) return;
+        playNote (note, bv[k % arpN]);
+        arpCur = note;
+        const double g = std::clamp ((double) p.arpGate, 0.05, 1.0);
+        arpOffAt = g >= 0.995 ? arpNext - 1e-6 : arpNext - sb + g * sb;
+    }
+
+    Herate exciter;
     kfx::Dist dist[2];
     kfx::Saturaatio sat;
     kfx::JunoChorus chorus;
@@ -940,6 +1102,7 @@ private:
             sat.set (sp);
         }
         chorus.setMode (p.chorus);
+        exciter.set (p.excAmt, p.excHz);
         for (auto& ph : phaser) ph.set (p.phAmt, p.phRate, p.phFb);
         delay.set (std::min (5.9, kfx::beatsToSeconds (bpm, delayBeats (p.dlTime))), 1.0, p.dlFb, p.dlMix);
         delay.setMode (p.dlMode);

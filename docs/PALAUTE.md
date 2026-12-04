@@ -19,3 +19,7 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
 5. **Säätimien väri:** nyt vaaleanharmaat; tummemmat / taustaan paremmin sopivat.
 6. **Hoover-ääni mallina:** kuiva Alpha Juno -sample ("What The", Eric Persing). Ehdokas: Hardball Recordsin ilmainen
    Hoover Sound Bank (Alpha Juno 2, ei efektejä). Käyttäjä lataa ja liittää; analysoidaan kuten Pumin samplepaketit.
+7. **MS-20-suodin liian kesy** verrattuna alkuperäiseen (resonanssin kirkuna ja särö). Katsotaan, kun ehditään.
+8. **Sub-oskillaattori:** "kiva jos saat johonkin ängettyä, riittää pelkkä kantti". Huom: Juniperissa on jo SUB
+   (MIKSERI: SUB + SUB-OKT −1 / −2, kantti). Tarkistetaan, tarkoittiko käyttäjä toista synaa (esim. Happo).
+9. **"Kolme kappaletta muuttuu helposti pelkäksi kohinaksi, jos FM on yli 0,5"**: tarkennettava, mikä ääni / plugin.
