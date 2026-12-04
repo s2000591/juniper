@@ -15,3 +15,7 @@ nekin kirjataan tähän). Kun kohta tehdään, merkitään versio perään.
    Katkarapu, Muovi) säädin ei tee mitään.
 
 Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoja aikansa tuotoksia".
+4. **Yksinkertainen arpeggiaattori** (esim. UP / DOWN / UP-DOWN / RANDOM, nopeus tempoon, oktaavit 1-3, gate, latch).
+5. **Säätimien väri:** nyt vaaleanharmaat; tummemmat / taustaan paremmin sopivat.
+6. **Hoover-ääni mallina:** kuiva Alpha Juno -sample ("What The", Eric Persing). Ehdokas: Hardball Recordsin ilmainen
+   Hoover Sound Bank (Alpha Juno 2, ei efektejä). Käyttäjä lataa ja liittää; analysoidaan kuten Pumin samplepaketit.
