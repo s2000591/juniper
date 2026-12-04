@@ -1,0 +1,17 @@
+# Testauspalaute ja ideat (käyttäjä)
+
+Käyttäjän testatessa keräämä lista. **Ei toteuteta ennen kuin käyttäjä antaa luvan** (bugit saa korjata heti, mutta
+nekin kirjataan tähän). Kun kohta tehdään, merkitään versio perään.
+
+## 4.12.2026
+
+1. **Suotimen valintaan pienet edellinen / seuraava -kolmiot** (◀ ▶) valikon viereen. Nyt tyyppi vaihtuu vain
+   valikosta, joten 19 suotimen läpikäynti korvalla on hidasta.
+2. **Säätimet hieman pienemmiksi ja tekstit suuremmiksi**, tai osassa säätimiä teksti korvataan kuvalla, jos se on
+   helpompi hahmottaa. Esimerkki: oskillaattorit (aaltomuodot pikkukuvina: saha, pulssi, sini, kohina jne.).
+3. **Suotimen LUONNE pois käytöstä (himmennetty), kun valittu suodin ei käytä sitä.** Nykytila (Engine.h,
+   `Filter::set`): LUONNE vaikuttaa vain tyyppeihin SEM (LP-lovi-HP), Z-plane (morph), Villapaita (acid) ja
+   Avaruusradio (mutina). Muissa (IR3109, Moog, MS-20, Polivoks, Wasp, Steiner-Parker, VCS3, Serge, Kumiankka,
+   Katkarapu, Muovi) säädin ei tee mitään.
+
+Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoja aikansa tuotoksia".
