@@ -29,10 +29,10 @@ inline int toI (float v) { return (int) std::lround (v); }
 
 inline const Names& filterNames()
 {
-    static const Names n { "IR3109 (Juno)", "Moog", "SEM", "MS-20", "Polivoks", "Wasp", "Steiner-Parker", "VCS3",
+    static const Names n { "IR3109 (Juno)", "Moog", "SEM", "MS-20 (Korg35)", "Polivoks", "Wasp", "Steiner-Parker", "VCS3",
                            "Z-plane", "Serge VCFQ", "Kumiankka (303)", "Villapaita", "Katkarapu LP", "Katkarapu BP",
                            "Katkarapu HP", "Avaruusradio", "Muovi 12 dB (2002)", "Muovi 24 dB (2002)",
-                           "Muovi Moog (2002)" };
+                           "Muovi Moog (2002)", "MS-20 (OTA)" };
     return n;
 }
 inline const Names& satNames() { static const Names n { "Pois", "Nauha", "Putki", "Muuntaja", "Konsoli" }; return n; }

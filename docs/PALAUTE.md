@@ -27,7 +27,11 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
    tumma), leveys liian suuri. Uusi preset Hoover (Alpha): ylä-spektri 1-10 kHz noin 2 dB:n sisällä, pääsävelen
    harmoniset 1-4 dB:n sisällä, PWM-pyörre 9,1 Hz (alkup. 9,5 Hz). Jää: −1 oktaavin osa noin 8 dB liian hiljaa
    (sub on jo täysillä) ja alkuperäinen on kapeampi (S/M −19 vs −12 dB).
-7. **MS-20-suodin liian kesy** verrattuna alkuperäiseen (resonanssin kirkuna ja särö). Katsotaan, kun ehditään.
+7. **MS-20-suodin liian kesy** verrattuna alkuperäiseen (resonanssin kirkuna ja särö).
+   **Tehty v0.6.1:** käyttäjän äänite (K35 ja OTA vuorotellen, YouTubesta). Syy: vanha malli leikkasi diodilla myös
+   signaalitien, joten sahan tasolla resonanssi katosi (mitattu huippu 0 dB, kun oikeassa +20 dB). Uusi malli
+   kirjastossa, kaksi tyyppiä. Tunnistus: K35 = 8 dB kohisevampi häntä, ei purskeita; OTA = 5 dB kovempi huippu,
+   rosoiset purskeet. Äänitteen nuotit 39-78 s on soitettu myös ylipäästön läpi (basso −30 dB), ei suotimen ominaisuus.
 8. ~~Sub-oskillaattori~~: oli jo olemassa (MIKSERI: SUB), käyttäjä ei ollut huomannut. Ei toimenpiteitä.
 9. **Kolme kappaletta (newstuff-repo) hajosi kohinaksi FM > 0,5:llä:** korjattu kirjastossa (b0eb54a), newstuff v0.3.1.
 10. **Exciter-efekti** (käyttäjä 4.12.). **Tehty v0.6.0.**

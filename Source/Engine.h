@@ -32,7 +32,7 @@ constexpr double kPi = 3.14159265358979323846;
 // uudet tyypit aina loppuun (presetit viittaavat numeroon)
 enum FilterType { fIr3109 = 0, fMoog, fSem, fMs20, fPolivoks, fWasp, fSteiner, fVcs3, fZPlane, fSerge,
                   fKumiankka, fVillapaita, fKatkarapuLP, fKatkarapuBP, fKatkarapuHP, fAvaruusradio,
-                  fMuovi12, fMuovi24, fMuoviMoog, fCount };
+                  fMuovi12, fMuovi24, fMuoviMoog, fMs20Ota, fCount };   // fMs20 = Korg35, fMs20Ota = uudempi OTA-versio
 enum LfoShape { lSine = 0, lTri, lSawUp, lSawDown, lSquare, lSH, lShapeCount };
 enum PwmSrc { pLfo1 = 0, pLfo2, pEnv1, pManual };
 enum VoiceMode { vmPoly = 0, vmMono, vmLegato };
@@ -309,13 +309,14 @@ struct VoiceFilter
     {
         static const int m[] = { kh::cIr3109, kh::cMoog, kh::cSem, kh::cMs20, kh::cPolivoks, kh::cWasp,
                                  kh::cSteiner, kh::cVcs3, kh::cZPlane, kh::cSerge };
+        if (t == fMs20Ota) return kh::cMs20Ota;
         return t >= 0 && t <= fSerge ? m[t] : -1;
     }
     // tasot karkeasti samoiksi (mitattu sahalla, reso 0,3, cutoff 1,2 kHz; tests/engine_test.cpp)
     static double gain (int t)
     {
         static const double g[fCount] = { 1.0, 1.0, 0.63, 0.6, 0.6, 0.575, 0.575, 2.3, 0.53, 2.0,
-                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0, 0.51, 0.46, 1.11 };
+                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0, 0.51, 0.46, 1.11, 0.6 };
         return g[std::clamp (t, 0, fCount - 1)];
     }
     void prepare (double fs, uint32_t seed)
@@ -370,6 +371,8 @@ struct VoiceFilter
             case fKatkarapuHP: return g * kat.process (x).hp;
             case fAvaruusradio: return g * ar.process (x);
             case fMuovi12: case fMuovi24: case fMuoviMoog: return g * muo.process (x);
+            // MS-20: resonanssin rajoitus riippuu tasosta; mallin nimellistaso on tulon huippu 1 (yksi saha täällä 0,5)
+            case fMs20: case fMs20Ota: return g * 0.5 * cls.process (2.0f * x);
             default: return g * cls.process (x);
         }
     }

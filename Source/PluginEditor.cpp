@@ -712,7 +712,7 @@ void JuniperEditor::setTooltips()
         tip ((p + "sync").c_str(), "Tahdistus isännän tempoon. Vapaa = NOPEUS-liukusäädin.");
         tip ((p + "retrig").c_str(), "VAP = yksi yhteinen LFO kaikille äänille. NUO = jokaisella äänellä oma LFO, joka alkaa nuotin alussa.");
     }
-    tip ("ftype", "Suodintyyppi kirjastosta. IR3109 = Junon oma. Moog lämmin, SEM pehmeä (LUONNE = LP-lovi-HP), MS-20 kirkuu, Polivoks rämisee, "
+    tip ("ftype", "Suodintyyppi kirjastosta. IR3109 = Junon oma. Moog lämmin, SEM pehmeä (LUONNE = LP-lovi-HP), MS-20 (Korg35) kirkuu pehmeästi ja kohisee, MS-20 (OTA) kirkuu kovempaa ja rosoisemmin, Polivoks rämisee, "
                   "Wasp surisee, Steiner-Parker kirkuu aggressiivisesti, VCS3 ohut ja huojuva, Z-plane = E-mun morph (LUONNE), Serge = soiva "
                   "kaistanpäästö, Kumiankka = 303, Villapaita (LUONNE = acid), Katkarapu LP/BP/HP, Avaruusradio = vokaalisuodin "
                   "(cutoff valitsee vokaalin, LUONNE = mutina, DRIVE = huono kuuluvuus). Muovi (2002) = tahallisesti 2000-luvun alun "
