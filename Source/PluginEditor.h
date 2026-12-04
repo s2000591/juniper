@@ -63,6 +63,7 @@ private:
     {
         juce::Slider slider;
         juce::String label;
+        int icon = 0;   // 0 = teksti; muuten aaltomuodon kuva (ks. drawIcon)
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> att;
     };
     struct StripItem
@@ -85,11 +86,21 @@ private:
     void paintContent (juce::Graphics&);
     Fader* fader (const char* pid, const char* label, juce::Colour c);
     juce::ComboBox* combo (const char* pid, int width = 0);
+    // ◀ ▶ -kolmiot valikon vieressä: edellinen / seuraava (kiertää)
+    struct Stepper : public juce::Component, public juce::SettableTooltipClient
+    {
+        juce::ComboBox* box = nullptr; int dir = 1;
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+    };
+    std::vector<std::unique_ptr<Stepper>> steppers;
+    std::map<juce::ComboBox*, std::pair<Stepper*, Stepper*>> stepOf;
     ChoiceButtons* buttons (const char* pid, juce::StringArray labels, int bw = 26, ChoiceButtons::Mode m = ChoiceButtons::Normal);
     Section& section (int row, const char* title, juce::Colour c);
     void layoutContent();
     void setTooltips();
     void syncPresetBox();
+    void updateEnables();
 
     JuniperProcessor& proc;
     JuniperLook look;
@@ -99,7 +110,8 @@ private:
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> comboAtts;
     std::vector<std::unique_ptr<ChoiceButtons>> buttonGroups;
     std::map<juce::String, juce::Component*> byId;
-    std::vector<Section> rows[3];
+    static constexpr int kRows = 4;
+    std::vector<Section> rows[kRows];
 
     juce::ComboBox presetBox;
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };

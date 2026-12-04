@@ -9,11 +9,13 @@ namespace
 const Colour panelTop (0xff232326), panelBot (0xff1a1a1c), headerBg (0xff111113), slotC (0xff070708),
              ink (0xffeae6dc), dim (0xff8f8b83), tick (0xff66635e), cream (0xffdcd6c8), creamDark (0xffaea898),
              ledOn (0xffff3b26), ledOff (0xff40130d), lcdBg (0xff120605), lcdInk (0xffff5a36);
+const Colour capTop (0xff4c4b50), capBot (0xff2b2a2e);   // liukusäätimen nuppi: grafiitti (taustaan sopiva)
 const Colour cRed (0xffd2462f), cOrange (0xffe8842e), cYellow (0xffe7c23c), cBlue (0xff3f7fca), cTeal (0xff3aa39a);
 
-constexpr int kCol = 46;        // liukusäätimen sarakkeen leveys
+constexpr int kCol = 44;        // liukusäätimen sarakkeen leveys
 constexpr int kPad = 10, kGap = 8, kMargin = 12;
-constexpr int kHeader = 78, kRowH = 268, kBarH = 22, kStripH = 48, kLabelH = 16;
+constexpr int kHeader = 78, kRowH = 232, kBarH = 22, kStripH = 48, kLabelH = 18;
+constexpr int kStep = 13;        // valikon ◀ ▶ -kolmion leveys
 
 Font uiFont (float size, bool bold = true) { return Font (FontOptions (size, bold ? Font::bold : Font::plain)); }
 } // namespace
@@ -50,7 +52,7 @@ void JuniperLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, flo
         const float ty = bot - (bot - top) * i / 10.0f;
         const bool major = i == 0 || i == 10 || i == 5;
         g.setColour ((bipolar && i == 5 ? ink : tick).withMultipliedAlpha (alpha));
-        g.fillRect (cx - (major ? 17.0f : 14.0f), ty - 0.5f, major ? 8.0f : 5.0f, 1.0f);
+        g.fillRect (cx - (major ? 16.0f : 13.0f), ty - 0.5f, major ? 7.0f : 4.0f, 1.0f);
     }
     // ura
     g.setColour (slotC.withMultipliedAlpha (alpha));
@@ -58,14 +60,14 @@ void JuniperLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, flo
     g.setColour (Colour (0xff3a3a3d).withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (cx - 3.0f, top - 4.5f, 6.0f, bot - top + 9.0f, 2.5f, 0.8f);
 
-    // nuppi
-    const Rectangle<float> cap (cx - 11.0f, pos - 7.0f, 22.0f, 14.0f);
-    g.setColour (Colours::black.withAlpha (0.45f * alpha));
+    // nuppi: tumma grafiitti, raidan värinen viiva (ei kirkuvan vaalea)
+    const Rectangle<float> cap (cx - 10.0f, pos - 6.0f, 20.0f, 12.0f);
+    g.setColour (Colours::black.withAlpha (0.5f * alpha));
     g.fillRoundedRectangle (cap.translated (0.0f, 2.0f), 2.0f);
-    g.setGradientFill (ColourGradient (cream.withMultipliedAlpha (alpha), cap.getX(), cap.getY(),
-                                       creamDark.withMultipliedAlpha (alpha), cap.getX(), cap.getBottom(), false));
+    g.setGradientFill (ColourGradient (capTop.withMultipliedAlpha (alpha), cap.getX(), cap.getY(),
+                                       capBot.withMultipliedAlpha (alpha), cap.getX(), cap.getBottom(), false));
     g.fillRoundedRectangle (cap, 2.0f);
-    g.setColour (Colour (0xff2a2826).withMultipliedAlpha (alpha));
+    g.setColour (Colour (0xff5e5d63).withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (cap, 2.0f, 0.8f);
     g.setColour (s.findColour (Slider::thumbColourId).withMultipliedAlpha (alpha));
     g.fillRect (cap.getX() + 2.0f, pos - 1.0f, cap.getWidth() - 4.0f, 2.0f);
@@ -179,6 +181,54 @@ void ChoiceButtons::mouseDown (const MouseEvent& e)
 }
 
 // ---------------------------------------------------------------------------
+void JuniperEditor::Stepper::paint (Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat();
+    const bool over = isMouseOver();
+    g.setColour (lcdBg);
+    g.fillRoundedRectangle (r.reduced (0.5f), 2.5f);
+    g.setColour (Colour (0xff3b2420));
+    g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.0f);
+    Path p;
+    const float cx = r.getCentreX(), cy = r.getCentreY(), w = 3.2f, h = 4.5f;
+    if (dir < 0) p.addTriangle (cx + w * 0.6f, cy - h, cx + w * 0.6f, cy + h, cx - w, cy);
+    else p.addTriangle (cx - w * 0.6f, cy - h, cx - w * 0.6f, cy + h, cx + w, cy);
+    g.setColour (lcdInk.withAlpha (over ? 1.0f : 0.75f));
+    g.fillPath (p);
+}
+void JuniperEditor::Stepper::mouseDown (const MouseEvent&)
+{
+    if (box == nullptr || box->getNumItems() == 0) return;
+    const int n = box->getNumItems();
+    box->setSelectedItemIndex ((box->getSelectedItemIndex() + dir + n) % n, sendNotificationSync);
+}
+
+// liukusäätimen kuva nimen tilalla: aaltomuodot (1 saha, 2 pulssi, 3 tuplasaha, 4 sub-kantti, 5 kohina)
+static void drawIcon (Graphics& g, Rectangle<float> r, int icon)
+{
+    Path p;
+    const float x0 = r.getX(), x1 = r.getRight(), y0 = r.getY(), y1 = r.getBottom(), w = r.getWidth();
+    switch (icon)
+    {
+        case 1: p.startNewSubPath (x0, y1); p.lineTo (x0 + w * 0.5f, y0); p.lineTo (x0 + w * 0.5f, y1); p.lineTo (x1, y0); p.lineTo (x1, y1); break;
+        case 2: p.startNewSubPath (x0, y1); p.lineTo (x0, y0); p.lineTo (x0 + w * 0.3f, y0); p.lineTo (x0 + w * 0.3f, y1); p.lineTo (x0 + w * 0.6f, y1);
+                p.lineTo (x0 + w * 0.6f, y0); p.lineTo (x0 + w * 0.9f, y0); p.lineTo (x0 + w * 0.9f, y1); p.lineTo (x1, y1); break;
+        case 3: p.startNewSubPath (x0, y1); p.lineTo (x0 + w * 0.25f, (y0 + y1) * 0.5f); p.lineTo (x0 + w * 0.25f, y1); p.lineTo (x0 + w * 0.5f, y0);
+                p.lineTo (x0 + w * 0.5f, y1); p.lineTo (x0 + w * 0.75f, (y0 + y1) * 0.5f); p.lineTo (x0 + w * 0.75f, y1); p.lineTo (x1, y0); p.lineTo (x1, y1); break;
+        case 4: p.startNewSubPath (x0, y0 + 2); p.lineTo (x0 + w * 0.5f, y0 + 2); p.lineTo (x0 + w * 0.5f, y1); p.lineTo (x1, y1); break;
+        case 5:
+        {
+            uint32_t s = 7;
+            p.startNewSubPath (x0, (y0 + y1) * 0.5f);
+            for (int i = 1; i <= 14; ++i) { s = s * 1103515245u + 12345u; p.lineTo (x0 + w * i / 14.0f, y0 + (y1 - y0) * (float) ((s >> 16) & 255) / 255.0f); }
+            break;
+        }
+        default: return;
+    }
+    g.strokePath (p, PathStrokeType (1.6f, PathStrokeType::mitered, PathStrokeType::butt));
+}
+
+// ---------------------------------------------------------------------------
 int JuniperEditor::Section::minWidth() const
 {
     int s = 0;
@@ -212,6 +262,17 @@ ComboBox* JuniperEditor::combo (const char* pid, int)
     comboAtts.push_back (std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, pid, *c));
     content.addAndMakeVisible (*c);
     byId[pid] = c.get();
+    Stepper* st[2];
+    for (int i = 0; i < 2; ++i)
+    {
+        auto k = std::make_unique<Stepper>();
+        k->box = c.get(); k->dir = i == 0 ? -1 : 1;
+        k->setTooltip (jp::u8 (i == 0 ? "Edellinen" : "Seuraava"));
+        content.addAndMakeVisible (*k);
+        st[i] = k.get();
+        steppers.push_back (std::move (k));
+    }
+    stepOf[c.get()] = { st[0], st[1] };
     combos.push_back (std::move (c));
     return combos.back().get();
 }
@@ -238,38 +299,17 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     content.owner = this;
     addAndMakeVisible (content);
 
-    auto item = [] (Component* c, const char* cap, int w) { return StripItem { c, jp::u8 (cap), w }; };
+    // valikot saavat ◀ ▶ -kolmiot: leveys kasvaa niiden verran
+    auto item = [] (Component* c, const char* cap, int w) { return StripItem { c, jp::u8 (cap), w + (dynamic_cast<ComboBox*> (c) ? 2 * kStep + 2 : 0) }; };
     auto bw = [] (ChoiceButtons* b) { return b->preferredWidth(); };
     const StringArray octs { "32'", "16'", "8'", "4'", "2'" };
+    auto icon = [] (Fader* f, int i) { f->icon = i; return f; };
 
-    // ---- rivi 1: DCO:t, mikseri, sävel
-    for (int o = 0; o < 2; ++o)
-    {
-        const String pre = "o" + String (o + 1);
-        auto& s = section (0, o == 0 ? "DCO 1" : "DCO 2", cRed);
-        auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
-        s.faders = { fader (id ("saw"), "SAHA", cRed), fader (id ("pulse"), "PULSSI", cRed), fader (id ("pwsaw"), "TUPLA", cRed),
-                     fader (id ("pw"), "LEVEYS", cRed), fader (id ("pwm"), "PWM", cRed), fader (id ("semi"), "VIRE", cRed),
-                     fader (id ("fine"), "HIENO", cRed) };
-        auto* ob = buttons (id ("oct"), octs, 24);
-        auto* src = combo (id ("pwmSrc"));
-        auto* su = buttons (id ("super"), { "SUPER" }, 48, ChoiceButtons::Toggle);
-        s.strip = { item (ob, "OKTAAVI", bw (ob)), item (src, "PWM-LÄHDE", 72), item (su, "SAHA", 48) };
-        if (o == 1)
-        {
-            auto* sy = buttons ("sync", { "SYNC" }, 40, ChoiceButtons::Toggle);
-            s.strip.push_back (item (sy, "OSC 1", 40));
-        }
-    }
-    {
-        auto& s = section (0, "MIKSERI", cOrange);
-        s.faders = { fader ("lvl1", "DCO 1", cOrange), fader ("lvl2", "DCO 2", cOrange), fader ("sub", "SUB", cOrange),
-                     fader ("noise", "KOHINA", cOrange), fader ("ssDet", "S-DET", cOrange), fader ("ssMix", "S-MIX", cOrange) };
-        auto* so = buttons ("subOct", { "-1", "-2" }, 28);
-        auto* al = buttons ("alias", { "ALIAS" }, 48, ChoiceButtons::Toggle);
-        auto* st = buttons ("oscStart", { "VAP", "REUNA", "NOLLA" }, 40);
-        s.strip = { item (so, "SUB-OKT.", bw (so)), item (al, "LOFI", 48), item (st, "ALKUVAIHE", bw (st)) };
-    }
+    // Rivit signaalin kulun mukaan:
+    //   0 ääni syntyy: SÄVEL -> DCO 1 -> DCO 2 -> MIKSERI
+    //   1 ääni muotoutuu: SUODIN -> ENV 1 (suotimen verho) -> ENV 2 / VCA -> ÄÄNET
+    //   2 modulaatio ja soitto: LFO 1, LFO 2, SOINTU, ARP
+    //   3 efektiketju äänen järjestyksessä: SÄRÖ / SAT -> EXCITER -> CHORUS -> PHASER -> DELAY -> KAIKU -> ULOS
     {
         auto& s = section (0, "SÄVEL", cYellow);
         s.faders = { fader ("glide", "GLIDE", cYellow), fader ("penvAmt", "P-ENV", cYellow), fader ("penvTime", "P-AIKA", cYellow),
@@ -278,78 +318,113 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         auto* pd = buttons ("penvDest", { "1+2", "2" }, 30);
         s.strip = { item (gm, "GLIDE", bw (gm)), item (pd, "P-ENV", bw (pd)) };
     }
-    for (int l = 0; l < 2; ++l)
+    for (int o = 0; o < 2; ++o)
     {
-        const String pre = "l" + String (l + 1);
+        const String pre = "o" + String (o + 1);
+        auto& s = section (0, o == 0 ? "DCO 1" : "DCO 2", cRed);
         auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
-        auto& s = section (1, l == 0 ? "LFO 1" : "LFO 2", cBlue);
-        s.faders = { fader (id ("rate"), "NOPEUS", cBlue), fader (id ("delay"), "VIIVE", cBlue), fader (id ("pitch"), "SÄVEL", cBlue),
-                     fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue) };
-        auto* sh = combo (id ("shape"));
-        auto* sy = combo (id ("sync"));
-        auto* rt = buttons (id ("retrig"), { "VAP", "NUO" }, 30);
-        s.strip = { item (sh, "MUOTO", 74), item (sy, "TAHTI", 62), item (rt, "VAIHE", bw (rt)) };
+        s.faders = { icon (fader (id ("saw"), "SAHA", cRed), 1), icon (fader (id ("pulse"), "PULSSI", cRed), 2), icon (fader (id ("pwsaw"), "TUPLA", cRed), 3),
+                     fader (id ("pw"), "LEVEYS", cRed), fader (id ("pwm"), "PWM", cRed), fader (id ("semi"), "VIRE", cRed),
+                     fader (id ("fine"), "HIENO", cRed) };
+        auto* ob = buttons (id ("oct"), octs, 24);
+        auto* src = combo (id ("pwmSrc"));
+        auto* su = buttons (id ("super"), { "SUPER" }, 48, ChoiceButtons::Toggle);
+        s.strip = { item (ob, "OKTAAVI", bw (ob)), item (src, "PWM-LÄHDE", 62), item (su, "SAHA", 48) };
+        if (o == 1)
+        {
+            auto* sy = buttons ("sync", { "SYNC" }, 40, ChoiceButtons::Toggle);
+            s.strip.push_back (item (sy, "OSC 1", 40));
+        }
     }
-
     {
-        auto& s = section (1, "SOINTU", cYellow);
-        s.faders = { fader ("chord1", "OMA 1", cYellow), fader ("chord2", "OMA 2", cYellow), fader ("chord3", "OMA 3", cYellow) };
-        s.strip = { item (combo ("chord"), "CHORD MEMORY", 120) };
+        auto& s = section (0, "MIKSERI", cOrange);
+        s.faders = { fader ("lvl1", "DCO 1", cOrange), fader ("lvl2", "DCO 2", cOrange), icon (fader ("sub", "SUB", cOrange), 4),
+                     icon (fader ("noise", "KOHINA", cOrange), 5), fader ("ssDet", "S-DET", cOrange), fader ("ssMix", "S-MIX", cOrange) };
+        auto* so = buttons ("subOct", { "-1", "-2" }, 28);
+        auto* al = buttons ("alias", { "ALIAS" }, 48, ChoiceButtons::Toggle);
+        auto* st = buttons ("oscStart", { "VAP", "REUNA", "NOLLA" }, 40);
+        s.strip = { item (so, "SUB-OKT.", bw (so)), item (al, "LOFI", 48), item (st, "ALKUVAIHE", bw (st)) };
     }
-
-    // ---- rivi 2: LFO:t, sointu, suodin, ENV 1; rivi 3: VCA, äänet, efektit
     {
         auto& s = section (1, "SUODIN", cRed);
         s.faders = { fader ("cutoff", "CUTOFF", cRed), fader ("reso", "RESO", cRed), fader ("drive", "DRIVE", cRed),
-                     fader ("envAmt", "ENV", cRed), fader ("keyTrack", "KBD", cRed), fader ("velCut", "VEL", cRed),
+                     fader ("envAmt", "ENV 1", cRed), fader ("keyTrack", "KBD", cRed), fader ("velCut", "VEL", cRed),
                      fader ("luonne", "LUONNE", cRed) };
         auto* hp = buttons ("hpf", { "0", "1", "2", "3" }, 24);
         s.strip = { item (combo ("ftype"), "TYYPPI", 132), item (hp, "HPF", bw (hp)) };
     }
     {
-        auto& s = section (1, "ENV 1", cOrange);
+        auto& s = section (1, "ENV 1 (SUODIN)", cOrange);
         s.faders = { fader ("e1a", "A", cOrange), fader ("e1d", "D", cOrange), fader ("e1s", "S", cOrange), fader ("e1r", "R", cOrange) };
     }
     {
-        auto& s = section (2, "ENV 2 / VCA", cOrange);
+        auto& s = section (1, "ENV 2 / VCA", cOrange);
         s.faders = { fader ("e2a", "A", cOrange), fader ("e2d", "D", cOrange), fader ("e2s", "S", cOrange), fader ("e2r", "R", cOrange),
                      fader ("velAmp", "VEL", cOrange) };
     }
     {
-        auto& s = section (2, "ÄÄNET", cYellow);
+        auto& s = section (1, "ÄÄNET", cYellow);
         s.faders = { fader ("voices", "ÄÄNIÄ", cYellow), fader ("unison", "UNISON", cYellow), fader ("detune", "DETUNE", cYellow),
                      fader ("spread", "LEVEYS", cYellow), fader ("analog", "ANALOG", cYellow) };
         auto* vm = buttons ("vmode", { "POLY", "MONO", "LEG" }, 36);
         s.strip = { item (vm, "TILA", bw (vm)) };
     }
+    for (int l = 0; l < 2; ++l)
     {
-        auto& s = section (2, "SÄRÖ / SATURAATIO", cBlue);
-        s.faders = { fader ("dist", "SÄRÖ", cBlue), fader ("distTone", "SÄVY", cBlue), fader ("distMix", "MIX", cBlue),
-                     fader ("satDrive", "SAT", cBlue), fader ("satChar", "LUONNE", cBlue) };
-        s.strip = { item (combo ("distType"), "TYYPPI", 104), item (combo ("satModel"), "SATURAATIO", 96) };
+        const String pre = "l" + String (l + 1);
+        auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
+        auto& s = section (2, l == 0 ? "LFO 1" : "LFO 2", cBlue);
+        s.faders = { fader (id ("rate"), "NOPEUS", cBlue), fader (id ("delay"), "VIIVE", cBlue), fader (id ("pitch"), "SÄVEL", cBlue),
+                     fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue) };
+        auto* sh = combo (id ("shape"));
+        auto* sy = combo (id ("sync"));
+        auto* rt = buttons (id ("retrig"), { "VAP", "NUO" }, 30);
+        s.strip = { item (sh, "MUOTO", 66), item (sy, "TAHTI", 58), item (rt, "VAIHE", bw (rt)) };
     }
     {
-        auto& s = section (2, "CHORUS", cTeal);
+        auto& s = section (2, "SOINTU", cYellow);
+        s.faders = { fader ("chord1", "OMA 1", cYellow), fader ("chord2", "OMA 2", cYellow), fader ("chord3", "OMA 3", cYellow) };
+        s.strip = { item (combo ("chord"), "CHORD MEMORY", 104) };
+    }
+    {
+        auto& s = section (2, "ARP", cYellow);
+        s.faders = { fader ("arpOct", "OKT.", cYellow), fader ("arpGate", "GATE", cYellow) };
+        auto* on = buttons ("arpOn", { "ARP" }, 34, ChoiceButtons::Toggle);
+        auto* la = buttons ("arpLatch", { "LATCH" }, 44, ChoiceButtons::Toggle);
+        s.strip = { item (on, "", 34), item (la, "", 44), item (combo ("arpMode"), "TILA", 96), item (combo ("arpRate"), "TAHTI", 50) };
+    }
+    {
+        auto& s = section (3, "SÄRÖ / SATURAATIO", cBlue);
+        s.faders = { fader ("dist", "SÄRÖ", cBlue), fader ("distTone", "SÄVY", cBlue), fader ("distMix", "MIX", cBlue),
+                     fader ("satDrive", "SAT", cBlue), fader ("satChar", "LUONNE", cBlue) };
+        s.strip = { item (combo ("distType"), "TYYPPI", 96), item (combo ("satModel"), "SATURAATIO", 80) };
+    }
+    {
+        auto& s = section (3, "EXCITER", cTeal);
+        s.faders = { fader ("excAmt", "MÄÄRÄ", cTeal), fader ("excHz", "TAAJUUS", cTeal) };
+    }
+    {
+        auto& s = section (3, "CHORUS", cTeal);
         auto* ch = buttons ("chorus", { "I", "II" }, 32, ChoiceButtons::Bits);
         s.strip = { item (ch, "", bw (ch)) };
     }
     {
-        auto& s = section (2, "PHASER", cTeal);
+        auto& s = section (3, "PHASER", cTeal);
         s.faders = { fader ("phAmt", "MÄÄRÄ", cTeal), fader ("phFb", "FB", cTeal) };
-        s.strip = { item (combo ("phRate"), "NOPEUS", 74) };
+        s.strip = { item (combo ("phRate"), "NOPEUS", 70) };
     }
     {
-        auto& s = section (2, "DELAY", cTeal);
+        auto& s = section (3, "DELAY", cTeal);
         s.faders = { fader ("dlFb", "FB", cTeal), fader ("dlMix", "MIX", cTeal) };
-        s.strip = { item (combo ("dlTime"), "AIKA", 62), item (combo ("dlMode"), "TILA", 78) };
+        s.strip = { item (combo ("dlTime"), "AIKA", 52), item (combo ("dlMode"), "TILA", 74) };
     }
     {
-        auto& s = section (2, "KAIKU", cTeal);
+        auto& s = section (3, "KAIKU", cTeal);
         s.faders = { fader ("rvTime", "PITUUS", cTeal), fader ("rvMix", "MIX", cTeal), fader ("rvWidth", "LEVEYS", cTeal) };
-        s.strip = { item (combo ("rvType"), "TYYPPI", 96) };
+        s.strip = { item (combo ("rvType"), "TYYPPI", 92) };
     }
     {
-        auto& s = section (2, "ULOS", cRed);
+        auto& s = section (3, "ULOS", cRed);
         s.faders = { fader ("volume", "VOL", cRed) };
     }
 
@@ -375,6 +450,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     setTooltips();
     layoutContent();
     syncPresetBox();
+    updateEnables();
 
     setResizable (true, true);
     getConstrainer()->setFixedAspectRatio ((double) contentW / contentH);
@@ -400,10 +476,10 @@ void JuniperEditor::layoutContent()
         need = jmax (need, w);
     }
     contentW = need + 2 * kMargin;
-    contentH = kHeader + 3 * kRowH + 2 * kGap + kMargin;
+    contentH = kHeader + kRows * kRowH + (kRows - 1) * kGap + kMargin;
     content.setBounds (0, 0, contentW, contentH);
 
-    for (int ri = 0; ri < 3; ++ri)
+    for (int ri = 0; ri < kRows; ++ri)
     {
         auto& r = rows[ri];
         int w = 0;
@@ -426,7 +502,14 @@ void JuniperEditor::layoutContent()
             {
                 const bool isCombo = dynamic_cast<ComboBox*> (it.comp) != nullptr;
                 const int top = strip.getY() + 13;
-                if (isCombo) it.comp->setBounds (sx, top + 6, it.width, 22);
+                if (isCombo)
+                {
+                    auto* cb = static_cast<ComboBox*> (it.comp);
+                    const auto st = stepOf[cb];
+                    st.first->setBounds (sx, top + 6, kStep, 22);
+                    cb->setBounds (sx + kStep + 1, top + 6, it.width - 2 * kStep - 2, 22);
+                    st.second->setBounds (sx + it.width - kStep, top + 6, kStep, 22);
+                }
                 else it.comp->setBounds (sx, top, it.width, strip.getBottom() - top);
                 sx += it.width + 6;
             }
@@ -516,21 +599,23 @@ void JuniperEditor::paintContent (Graphics& g)
             g.drawText (s.title, s.bounds.withHeight (kBarH).reduced (8, 0), Justification::centredLeft);
 
             // nauhan otsikot
-            g.setColour (dim);
-            g.setFont (uiFont (10.5f));
+            g.setColour (dim.brighter (0.2f));
+            g.setFont (uiFont (11.5f));
             for (auto& it : s.strip)
                 if (it.caption.isNotEmpty())
-                    g.drawText (it.caption, it.comp->getX() - 2, it.comp->getY() - (dynamic_cast<ComboBox*> (it.comp) ? 19 : 13),
+                    g.drawText (it.caption, it.comp->getX() - (dynamic_cast<ComboBox*> (it.comp) ? kStep + 3 : 2), it.comp->getY() - (dynamic_cast<ComboBox*> (it.comp) ? 19 : 13),
                                 it.width + 20, 13, Justification::centredLeft);
 
             // liukusäädinten nimet
             g.setColour (ink);
-            g.setFont (uiFont (11.5f));
+            g.setFont (uiFont (13.0f));
             for (auto* f : s.faders)
             {
                 const auto sb = f->slider.getBounds();
-                g.drawFittedText (f->label, sb.getX() - 6, sb.getY() - kLabelH - 4, sb.getWidth() + 12, kLabelH,
-                                  Justification::centred, 1, 0.75f);
+                const auto lr = Rectangle<int> (sb.getX() - 6, sb.getY() - kLabelH - 4, sb.getWidth() + 12, kLabelH);
+                g.setColour (f->slider.isEnabled() ? ink : ink.withAlpha (0.3f));
+                if (f->icon > 0) drawIcon (g, lr.toFloat().withSizeKeepingCentre (24.0f, 12.0f).translated (2.0f, 0.0f), f->icon);
+                else g.drawFittedText (f->label, lr, Justification::centred, 1, 0.75f);
             }
             // chorus: Junon iso kyltti
             if (s.faders.empty() && s.title == "CHORUS")
@@ -548,10 +633,22 @@ void JuniperEditor::syncPresetBox()
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
 }
 
+// LUONNE vain suotimille, jotka käyttävät sitä (SEM, Z-plane, Villapaita, Avaruusradio)
+void JuniperEditor::updateEnables()
+{
+    if (auto* ft = proc.apvts.getRawParameterValue ("ftype"))
+    {
+        const int t = roundToInt (ft->load());
+        const bool on = t == jp::fSem || t == jp::fZPlane || t == jp::fVillapaita || t == jp::fAvaruusradio;
+        if (auto it = byId.find ("luonne"); it != byId.end() && it->second->isEnabled() != on) { it->second->setEnabled (on); content.repaint(); }
+    }
+}
+
 void JuniperEditor::timerCallback()
 {
     const int stamp = proc.programChanged.load();
     if (stamp != lastProgramStamp) { lastProgramStamp = stamp; syncPresetBox(); }
+    updateEnables();
     const int l = jmin (16, proc.voicesLit.load());
     if (l != lit) { lit = l; content.repaint (kMargin + 580, 10, 240, 40); }
 }
@@ -627,7 +724,7 @@ void JuniperEditor::setTooltips()
     tip ("envAmt", "ENV 1 -> cutoff. Keskeltä alas = käänteinen verho.");
     tip ("keyTrack", "Näppäinseuranta: cutoff seuraa soitettua säveltä (10 = täysin).");
     tip ("velCut", "Velocity -> cutoff: kovempi isku avaa suodinta.");
-    tip ("luonne", "Tyypin oma lisäsäädin: SEM LP-lovi-HP, Z-plane morph, Villapaita acid, Avaruusradio mutina.");
+    tip ("luonne", "Tyypin oma lisäsäädin: SEM LP-lovi-HP, Z-plane morph, Villapaita acid, Avaruusradio mutina. Muilla suotimilla himmennetty (ei vaikutusta).");
     tip ("velAmp", "Velocity -> taso. 0 = kaikki nuotit yhtä kovaa.");
     tip ("vmode", "POLY = soinnut, MONO = yksi ääni (uusi nuotti aloittaa verhot), LEG = yksi ääni, päällekkäiset nuotit eivät aloita verhoja uudelleen.");
     tip ("voices", "Polyfonia: soivien äänten enimmäismäärä (1–16).");
@@ -644,5 +741,14 @@ void JuniperEditor::setTooltips()
     tip ("rvWidth", "Kaiun stereoleveys: 0 = mono, 100 % = täysi. Kuiva ääni ei muutu.");
     tip ("chord", "Chord memory: yksi kosketin soittaa soinnun (rave- ja trance-stabit). Toimii poly-tilassa. OMA = lisäsävelet OMA 1–3 -säätimistä.");
     tip ("chord1", "Oman soinnun lisäsävel puolisävelinä perussävelen päälle (0 = ei)."); tip ("chord2", "Oman soinnun lisäsävel (0 = ei)."); tip ("chord3", "Oman soinnun lisäsävel (0 = ei)."); tip ("rvMix", "Kaiku-mix: 0 = pois.");
+    tip ("excAmt", "Exciter: diskanttikaista särötetään (tasosta riippumatta) ja lisätään takaisin: uusia yläsäveliä TAAJUUDEN yläpuolelle, "
+                   "\"ilmaa\" ja läsnäoloa myös tummaan ääneen. Ketjussa phaserin jälkeen, ennen delayta ja kaikua. 0 = pois.");
+    tip ("excHz", "Exciterin taajuus: tämän yläpuolinen kaista särötetään. Matala (1-2 kHz) = karhea, korkea (6-10 kHz) = ilmava.");
+    tip ("arpOn", "Arpeggiaattori: pidetyt koskettimet soivat vuorotellen TAHDIN mukaan (isännän tempo). Sointu (chord memory) toimii myös.");
+    tip ("arpLatch", "LATCH: koskettimet jäävät soimaan irrottamisen jälkeen. Uusi ote (kaikki irti, sitten uudet) korvaa edellisen.");
+    tip ("arpMode", "Järjestys: ylös, alas, ylös-alas (päät kerran), satunnainen tai soittojärjestys.");
+    tip ("arpRate", "Askeleen pituus (T = trioli). Isännän soittaessa askeleet osuvat tahtiin.");
+    tip ("arpOct", "Oktaavit: 1-4 (kuvio toistuu oktaavin ylempänä).");
+    tip ("arpGate", "Nuotin pituus askeleesta: lyhyt = staccato, 100 % = legato.");
     presetBox.setTooltip (jp::u8 ("Tehdaspresetit. Nuolet selaavat."));
 }

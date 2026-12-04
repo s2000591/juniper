@@ -11,7 +11,11 @@ Kloonaa `git clone --recursive`.
 
 ## Ääniketju
 
-chord memory → DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin → VCA → särö → Juno-chorus → phaser → delay → kaiku → turvaketju
+arpeggiaattori → chord memory → DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin → VCA → särö → saturaatio → Juno-chorus → phaser → exciter → delay → kaiku → turvaketju
+
+Käyttöliittymän rivit seuraavat samaa kulkua: 1) ääni syntyy (sävel, DCO:t, mikseri), 2) ääni muotoutuu (suodin ja sen
+verho, VCA, äänet), 3) modulaatio ja soitto (LFO:t, sointu, arpeggiaattori), 4) efektiketju äänen järjestyksessä.
+Jokaisen valikon vieressä on ◀ ▶ (edellinen / seuraava). LUONNE himmenee suotimilla, jotka eivät käytä sitä.
 
 | Osa | Säätimet | Huom. |
 |---|---|---|
@@ -30,8 +34,10 @@ chord memory → DCO 1 + DCO 2 (unison 1–7) + sub + kohina → HPF → suodin 
 | Särö | Tyyppi (kirjaston pedaalimallit), Särö, Sävy, Mix | |
 | Chorus | I, II, I+II | Kirjaston `kfx::JunoChorus`, Juno-60:n BBD-chorus: I 0,51 Hz, II 0,86 Hz, molemmat yhdessä 9,75 Hz:n värinä |
 | Phaser | Määrä, Nopeus (tempo), Feedback | |
+| Exciter | Määrä, Taajuus 1–10 kHz | Diskanttikaista (24 dB/okt) normalisoidaan verhoseuraajalla, särötetään (parittomat + parilliset) ja lisätään takaisin: uusia yläsäveliä myös tummaan ääneen, tasosta riippumatta. Phaserin jälkeen, ennen delayta ja kaikua. 0 = ohi |
 | Delay | Aika (tempo), Tila (stereo / ping-pong / ristiin), Feedback, Mix | |
 | Kaiku | Tyyppi, Pituus, Mix, Leveys | Kirjaston kaiut: **Sali** (FDN-halli), **Levy** (Dattorro), **Huone** (varhaiset heijastukset), **Jousi** (jousikaiku), **Musta aukko** (valtava moduloitu tila), **Meri** (iso halli). Pituus skaalaa kunkin tyypin omaa aluettaan. **Leveys** kaventaa vain kaikua (0 = mono), kuiva ääni pysyy ennallaan |
+| Arpeggiaattori | ARP, LATCH, Tila (ylös, alas, ylös-alas, satunnainen, soittojärjestys), Tahti (1/4–1/32, T = trioli), Oktaavit 1–4, Gate | Isännän tempo; isännän soittaessa askeleet osuvat tahtiin, muuten ensimmäinen heti. Soittaa chord memoryn kautta (arpeggioidut soinnut). LATCH: ote jää soimaan, uusi ote korvaa |
 | Chord memory | Sointu (Pois, Kvintti, Oktaavi, Kvintti + okt, Duuri, Molli, Duuri 7, Molli 7, Sus2, Sus4, Molli 9 (rave), Kvartit, Molli + okt, Duuri + okt, Oma), Oma 1–3 | Yksi kosketin soittaa koko soinnun, kuten 90-luvun rave- ja trance-stabeissa. Toimii poly-tilassa; jokainen sävel vie oman äänen. **Oma** = lisäsävelet OMA 1–3 -säätimistä (±24 st, 0 = ei käytössä) |
 
 **Analogisuus** (0 = digitaalisen tarkka): jokaisella 24 äänipaikalla on oma pysyvä "äänikortti" (pieni virityksen,
@@ -174,6 +180,10 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **4.12.2026, v0.6.0:** testauspalaute (docs/PALAUTE.md). **Arpeggiaattori** (ARP-osio) ja **exciter** (efektiketjussa
+  phaserin jälkeen). Käyttöliittymä neljään riviin signaalin kulun mukaan (ENV 1 suotimen vieressä, efektit omalla
+  rivillään äänen järjestyksessä), liukusäätimien nupit tummiksi ja hieman pienemmiksi, nimet isommiksi,
+  DCO:iden ja mikserin aallot kuvina, valikoihin ◀ ▶, LUONNE himmenee, kun suodin ei käytä sitä.
 - **3.12.2026, v0.5.0:** **Saturaatio** särön jälkeen (nauha, putki, muuntaja, konsoli). Särö-osio levisi kahdella liukusäätimellä (ikkuna noin 1430 px leveä).
 - **3.12.2026, v0.4.1:** käyttöliittymä kolmeen riviin, liukusäätimet harvemmassa ja nimet isommalla.
 - **3.12.2026, v0.4.0:** mikseriin **ALKUVAIHE** (VAP / REUNA / NOLLA). Idea psytrance-kick + basso -videosta: kun basson
