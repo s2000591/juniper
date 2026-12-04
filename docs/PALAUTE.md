@@ -28,8 +28,7 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
    harmoniset 1-4 dB:n sisällä, PWM-pyörre 9,1 Hz (alkup. 9,5 Hz). Jää: −1 oktaavin osa noin 8 dB liian hiljaa
    (sub on jo täysillä) ja alkuperäinen on kapeampi (S/M −19 vs −12 dB).
 7. **MS-20-suodin liian kesy** verrattuna alkuperäiseen (resonanssin kirkuna ja särö). Katsotaan, kun ehditään.
-8. **Sub-oskillaattori:** "kiva jos saat johonkin ängettyä, riittää pelkkä kantti". Huom: Juniperissa on jo SUB
-   (MIKSERI: SUB + SUB-OKT −1 / −2, kantti). Tarkistetaan, tarkoittiko käyttäjä toista synaa (esim. Happo).
-9. **"Kolme kappaletta muuttuu helposti pelkäksi kohinaksi, jos FM on yli 0,5"**: tarkennettava, mikä ääni / plugin.
+8. ~~Sub-oskillaattori~~: oli jo olemassa (MIKSERI: SUB), käyttäjä ei ollut huomannut. Ei toimenpiteitä.
+9. **Kolme kappaletta (newstuff-repo) hajosi kohinaksi FM > 0,5:llä:** korjattu kirjastossa (b0eb54a), newstuff v0.3.1.
 10. **Exciter-efekti** (käyttäjä 4.12.). **Tehty v0.6.0.**
 11. **Moduulien sijoittelun logiikka** (käyttäjä 4.12.). **Tehty v0.6.0:** neljä riviä signaalin kulun mukaan.
