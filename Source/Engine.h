@@ -966,6 +966,14 @@ public:
         {
             float l = L[i], r = R[i];
             if (doDist) { l = dist[0].process (l); r = dist[1].process (r); }
+            else
+            {
+                // särö pois: sama viive kuin särössä (8x-ylinäytteistys, 38 näytettä), jotta ilmoitettu viive pitää
+                distDl[0][(size_t) distDw] = l; distDl[1][(size_t) distDw] = r;
+                const int rd = (distDw - kfx::Dist::latency()) & 63;
+                l = distDl[0][(size_t) rd]; r = distDl[1][(size_t) rd];
+            }
+            distDw = (distDw + 1) & 63;
             { double sl = l, sr = r; sat.process (sl, sr); l = (float) sl; r = (float) sr; }   // vakioviive myös pois päältä
             chorus.process (l, r);
             if (doPh)
@@ -1088,6 +1096,8 @@ private:
 
     Herate exciter;
     kfx::Dist dist[2];
+    std::array<float, 64> distDl[2] {}; int distDw = 0;   // särön ohituksen viive
+    static_assert (kfx::Dist::latency() < 64, "distDl liian lyhyt");
     kfx::Saturaatio sat;
     kfx::JunoChorus chorus;
     kfx::Phaser phaser[2];

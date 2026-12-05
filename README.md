@@ -181,6 +181,15 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **5.12.2026, v0.6.3:** kirjaston suodin- ja efektiparannukset (kirjasto 1911dc1, mittaukset kirjaston
+  `docs/suotimien-parannus.md`). **IR3109** (oletussuodin) on nyt viiveetön: resonanssi ja viritys pysyvät koko
+  alueella (ennen resonanssi hiipui cutoffin noustessa, 8 kHz:ssä +2 dB vs. nyt +24 dB), joten korkean cutoffin ja
+  reson presetit ovat hieman kirkkaampia. **Polivoks, Wasp, Steiner-Parker, VCS3** uudelleen rakennettu (viritys osuu,
+  kevyempiä paitsi VCS3); VCS3 ja Polivoks lasketaan 4x-ylinäytteistettyinä, Z-plane 2x. **Särö** 8x-ylinäytteistettynä
+  (laskostuminen -30...-60 -> -43...-104 dB), **saturaation nauhamalli** ilman aliharmonista rahinaa. Ilmoitettu
+  viive 45 -> 100 näytettä (2,1 ms); särön ollessa pois päältä ääni viivästetään saman verran, joten viive pysyy
+  samana (ennen ääni tuli 0,3 ms ilmoitettua aiemmin). Presettien tasot ennallaan (±0,9 dB), paitsi Kaukainen tähti
+  (VCS3) -2,1 dB. Suoritinkuorma kasvaa hieman (IR3109 0,9 -> 1,4 % per ääni, särö 0,5 -> 2,6 %).
 - **5.12.2026, v0.6.2:** uusi suodintyyppi **MRG LPF/a** (MRG Synthesizersin AS3320-suodin, "18 dB + 6 dB"; kirjasto
   600dde8), mitattu demovideon äänestä. Resonanssi ohentaa bassoa (ei kompensaatiota), DRIVE on moduulin GAIN: se
   kyllästyy nopeasti, lukitsee tason ja tuo basson takaisin. Neljännen navan etäisyys on arvio (ei mitattavissa

@@ -41,3 +41,8 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
    resonanssilla), kova GAIN lukitsee tason ja tuo basson takaisin, kyllästys epäsymmetrinen. Ei mitattavissa: neljännen
    navan etäisyys (arvio: oktaavi). Tasokerroin 1,27 (reso 0,3:lla sama taso kuin IR3109). Ei kuunneltu: käyttäjän
    arvioitavana, erityisesti DRIVEn alue ja resonanssin käyrä. Mittaus: kirjaston docs/mrg-lpfa.md.
+13. **Kirjaston suodin- ja efektiparannukset Juniperiin** (käyttäjä 5.12.). **Tehty v0.6.3** (kirjasto 1911dc1). Selvimmin
+   muuttuneet presetit (mitattu, vanha -> uusi): Lasipadi, Arpeggio-pluck, Laser, Nousu (IR3109: painopiste +1,3...+1,9
+   puolisäveltä), Staccato-stab ja Molli 9 -stab (Wasp: +3,7...+4,2 puolisäveltä, koska vanha Wasp soi ylhäällä matalalta),
+   Kaukainen tähti (VCS3: -2,1 dB, +3,5 puolisäveltä), Pimeä drone (VCS3: diskantti -3,2 dB). Presettejä ei säädetty
+   takaisin vanhoiksi: käyttäjän arvioitavana, kumpi kuulostaa paremmalta.
