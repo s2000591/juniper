@@ -50,3 +50,4 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
 ## 5.12.2026 (ideat)
 
 14. **Exciter modulaatiokohteeksi** (käyttäjä 5.12.). Idea, ei vielä toteutettu.
+15. **DAMP-säädin delayhin** (käyttäjä 5.12.): kaikujen diskantin vaimennus. Idea, ei vielä toteutettu.
