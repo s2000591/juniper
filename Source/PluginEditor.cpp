@@ -223,6 +223,10 @@ static void drawIcon (Graphics& g, Rectangle<float> r, int icon)
             for (int i = 1; i <= 14; ++i) { s = s * 1103515245u + 12345u; p.lineTo (x0 + w * i / 14.0f, y0 + (y1 - y0) * (float) ((s >> 16) & 255) / 255.0f); }
             break;
         }
+        case 6:   // sini
+            for (int i = 0; i <= 16; ++i) { const float x = x0 + w * i / 16.0f, y = (y0 + y1) * 0.5f - (y1 - y0) * 0.5f * std::sin (6.2831853f * i / 16.0f); if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y); }
+            break;
+        case 7: p.startNewSubPath (x0, (y0 + y1) * 0.5f); p.lineTo (x0 + w * 0.25f, y0); p.lineTo (x0 + w * 0.75f, y1); p.lineTo (x1, (y0 + y1) * 0.5f); break;   // kolmio
         default: return;
     }
     g.strokePath (p, PathStrokeType (1.6f, PathStrokeType::mitered, PathStrokeType::butt));
@@ -324,6 +328,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         auto& s = section (0, o == 0 ? "DCO 1" : "DCO 2", cRed);
         auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
         s.faders = { icon (fader (id ("saw"), "SAHA", cRed), 1), icon (fader (id ("pulse"), "PULSSI", cRed), 2), icon (fader (id ("pwsaw"), "TUPLA", cRed), 3),
+                     icon (fader (id ("sine"), "SINI", cRed), 6), icon (fader (id ("tri"), "KOLMIO", cRed), 7),
                      fader (id ("pw"), "LEVEYS", cRed), fader (id ("pwm"), "PWM", cRed), fader (id ("semi"), "VIRE", cRed),
                      fader (id ("fine"), "HIENO", cRed) };
         auto* ob = buttons (id ("oct"), octs, 24);
@@ -375,11 +380,15 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
         auto& s = section (2, l == 0 ? "LFO 1" : "LFO 2", cBlue);
         s.faders = { fader (id ("rate"), "NOPEUS", cBlue), fader (id ("delay"), "VIIVE", cBlue), fader (id ("pitch"), "SÄVEL", cBlue),
-                     fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue) };
+                     fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue), fader (id ("exc"), "EXCIT.", cBlue) };
         auto* sh = combo (id ("shape"));
         auto* sy = combo (id ("sync"));
         auto* rt = buttons (id ("retrig"), { "VAP", "NUO" }, 30);
         s.strip = { item (sh, "MUOTO", 66), item (sy, "TAHTI", 58), item (rt, "VAIHE", bw (rt)) };
+    }
+    {
+        auto& s = section (2, "FM / RENGAS", cRed);   // v0.7
+        s.faders = { fader ("fm", "FM", cRed), fader ("fmEnv", "ENV 1", cRed), fader ("ring", "RENGAS", cRed) };
     }
     {
         auto& s = section (2, "SOINTU", cYellow);
@@ -693,6 +702,16 @@ void JuniperEditor::setTooltips()
                      "NOLLA = pehmeä, napsuton alku, aina samanlainen. Koskee DCO:ita, supersahaa ja subia.");
     tip ("subOct", "Sub oktaavin (−1) tai kahden oktaavin (−2) alapuolella.");
     tip ("noise", "Valkoinen kohina.");
+    for (auto* o : { "o1", "o2" })
+    {
+        tip ((std::string (o) + "sine").c_str(), "Siniaalto. FM:n kantoaalto (DCO 2) ja modulaattori (DCO 1): kellot, sähköpianot, lasiset äänet.");
+        tip ((std::string (o) + "tri").c_str(), "Kolmioaalto: pehmeä, vain parittomat yläsävelet. FM vaikuttaa myös DCO 2:n kolmioon.");
+    }
+    tip ("l1exc", "LFO 1 -> exciterin taajuus (± oktaavia). Exciterin MÄÄRÄ pitää olla auki. Hidas LFO = kirkkaus hengittää, tahdistettu = rytminen kimallus. Globaali LFO: sama kaikille äänille.");
+    tip ("l2exc", "LFO 2 -> exciterin taajuus (± oktaavia). Exciterin MÄÄRÄ pitää olla auki.");
+    tip ("fm", "FM: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta (saha ja pulssit eivät muutu). DCO 1:n tason voi vetää mikserissä nollaan, modulaatio toimii silti. Viritys ratkaisee sävyn: DCO 2 kokonaisen kerrannaisen päässä (esim. DCO 1 32', DCO 2 8' +12 = 8:1) = harmoninen, kirkas kello; muu väli (esim. +7 tai +3,5 st) = epäharmoninen, metallinen. HIENO muutaman sentin sivuun = huojuva.");
+    tip ("fmEnv", "ENV 1:n vaikutus FM-määrään (±). Pluck ja kello: FM 0, ENV 1 ylös ja ENV 1:lle lyhyt decay: isku on kirkas ja häntä puhdistuu.");
+    tip ("ring", "Rengasmodulaatio: DCO 1 x DCO 2 mikseriin (summa- ja erotustaajuudet). Sinien kvintti tai epävireinen väli = kellomainen, metallinen.");
     tip ("glide", "Portamento: aika, jossa sävel liukuu edellisestä nuotista uuteen.");
     tip ("glideMode", "POIS = ei liukua, AINA = jokainen nuotti liukuu, LEG = liukuu vain päällekkäin soitettaessa.");
     tip ("penvAmt", "Pitch-envelope: sävel alkaa näin monta puolisäveltä sivussa ja palaa paikalleen P-AIKA:ssa. Hooverissa negatiivinen.");

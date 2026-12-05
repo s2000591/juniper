@@ -2,7 +2,8 @@
 // Juniper — polyfoninen VA-syntikka Junon hengessä (ei JUCEa, C++17).
 //
 // Ääni (enintään 16 soivaa, 24 äänipaikkaa varastamisen pehmeitä häivytyksiä varten):
-//   2 × DCO (saha, pulssi, PWM-saha) unisonina 1–7 kerrosta, sync (osc 2 -> osc 1), sub (−1/−2 okt), kohina
+//   2 × DCO (saha, pulssi, PWM-saha, sini, kolmio) unisonina 1–7 kerrosta, sync (DCO 1 aloittaa DCO 2:n jakson),
+//   FM (DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta, määrä myös ENV 1:stä), rengasmodulaatio, sub (−1/−2 okt), kohina
 //   -> HPF (Junon 4 asentoa) -> suodin (kaikki kirjaston tyypit) -> VCA
 //   ENV 1 (suodin, PWM), ENV 2 (VCA), pitch-envelope, glide, 2 × LFO (viive, tempo, retrig)
 // Analogisuus: jokaisella äänipaikalla oma "äänikortti" (virityspoikkeama, cutoffin ja verhojen hajonta),
@@ -63,6 +64,7 @@ inline double delayBeats (int idx)
 struct OscP
 {
     float saw = 1.0f, pulse = 0.0f, pwsaw = 0.0f; // aaltojen tasot
+    float sine = 0.0f, tri = 0.0f;                // v0.7: sini ja kolmio (FM:n kantoaalto ja modulaattori)
     float pw = 0.0f;       // 0 = kantti / PWM-saha oktaavi ylös, 1 = kapea
     float pwm = 0.0f;      // modulaation määrä
     int pwmSrc = pLfo1;
@@ -81,6 +83,7 @@ struct LfoP
     float toPitch = 0.0f;  // puolisävelet
     float toCut = 0.0f;    // oktaavit (±)
     float toAmp = 0.0f;    // 0..1 tremolo
+    float toExc = 0.0f;    // v0.7: exciterin taajuus, oktaavit (±); globaali LFO (ei äänikohtaista viivettä)
 };
 struct Adsr { float a = 0.005f, d = 0.4f, s = 0.8f, r = 0.4f; };
 
@@ -88,6 +91,7 @@ struct Params
 {
     OscP osc[2];
     bool sync = false;
+    float fm = 0.0f, fmEnv = 0.0f, ring = 0.0f;   // v0.7: FM-määrä (DCO 1 -> DCO 2), ENV 1 -> FM (±), rengasmodulaation taso
     float lvl1 = 1.0f, lvl2 = 0.0f, sub = 0.0f, noise = 0.0f;
     float ssDet = 0.5f, ssMix = 0.6f;        // supersahan detune ja mix (molemmat DCO:t)
     bool alias = false;                      // oskillaattorit ilman BLEP-korjausta (lofi, supersaha JP-tilaan)
@@ -189,13 +193,22 @@ struct Rng
 struct Shape
 {
     double a = 1, b = 0, c = 0, pw = 0.5; // saha, pulssi, PWM-saha, pulssin osuus (0.04..0.5)
+    double d = 0, e = 0;                   // sini, kolmio (ei reunoja; FM siirtää näiden vaihetta)
     bool raw = false;                      // aliasointi: reunat ilman BLEP-korjausta (lofi)
-    double at (double p) const
+    // pm = vaihemodulaatio jaksoina (FM): vaikuttaa siniin ja kolmioon; saha ja pulssit pysyvät (reunakorjaus säilyy)
+    double at (double p, double pm = 0.0) const
     {
         const double s = 2.0 * p - 1.0;
         const double q = (p < pw ? 1.0 : -1.0) - (2.0 * pw - 1.0);   // AC-kytketty pulssi
         double p2 = p + pw; if (p2 >= 1.0) p2 -= 1.0;
-        return a * s + b * q + c * 0.5 * (s + 2.0 * p2 - 1.0);
+        double y = a * s + b * q + c * 0.5 * (s + 2.0 * p2 - 1.0);
+        if (d != 0.0 || e != 0.0)
+        {
+            double pp = p + pm; pp -= std::floor (pp);
+            if (d != 0.0) y += d * std::sin (2.0 * kPi * pp);
+            if (e != 0.0) y += e * (pp < 0.25 ? 4.0 * pp : pp < 0.75 ? 2.0 - 4.0 * pp : 4.0 * pp - 4.0);
+        }
+        return y;
     }
     // reunat välillä (p0, p1]; tEnd = segmentin lopun etäisyys näytteeseen n
     void edges (double p0, double p1, double inc, double tEnd, double& before, double& after) const
@@ -221,7 +234,7 @@ struct Shape
 struct Dco
 {
     double ph = 0.0, y1 = 0.0;
-    double tick (const Shape& sh, double inc, bool& wrapped, double& dWrap)
+    double tick (const Shape& sh, double inc, bool& wrapped, double& dWrap, double pm = 0.0)
     {
         const double p0 = ph;
         double p1 = p0 + inc, bef = 0.0, aft = 0.0;
@@ -230,16 +243,16 @@ struct Dco
         if (wrapped) { dWrap = (p1 - 1.0) / inc; p1 -= 1.0; }
         ph = p1;
         const double out = y1 + bef;
-        y1 = sh.at (p1) + aft;
+        y1 = sh.at (p1, pm) + aft;
         return out;
     }
     // hard sync: isäntä pyörähti dm näytettä ennen näytettä n
-    double tickSync (const Shape& sh, double inc, double dm)
+    double tickSync (const Shape& sh, double inc, double dm, double pm = 0.0)
     {
         const double p0 = ph, pe = p0 + inc * (1.0 - dm);
         double bef = 0.0, aft = 0.0;
         sh.edges (p0, pe, inc, dm, bef, aft);
-        const double h = sh.at (0.0) - sh.at (pe >= 1.0 ? pe - 1.0 : pe);
+        const double h = sh.at (0.0, pm) - sh.at (pe >= 1.0 ? pe - 1.0 : pe, pm);
         if (! sh.raw)
         {
             bef += 0.5 * h * dm * dm;
@@ -249,7 +262,7 @@ struct Dco
         sh.edges (0.0, p1, inc, 0.0, bef, aft);
         ph = p1;
         const double out = y1 + bef;
-        y1 = sh.at (p1) + aft;
+        y1 = sh.at (p1, pm) + aft;
         return out;
     }
 };
@@ -493,7 +506,9 @@ public:
         env2.set (p.env2, fs, 1.0 - 0.10 * an * cardEnv);
         const double velAmp = 1.0 - p.velAmp * (1.0 - velocity);
         const double uniNorm = 1.0 / std::sqrt ((double) uni);
-        const double lvl1 = p.lvl1, lvl2 = p.lvl2, subL = p.sub, noiseL = p.noise;
+        const double lvl1 = p.lvl1, lvl2 = p.lvl2, subL = p.sub, noiseL = p.noise, ringL = p.ring;
+        const bool fmOn = p.fm > 0.0005f || std::abs (p.fmEnv) > 0.0005f;
+        const double kFm = 1.0 - std::exp (-1.0 / (0.002 * fs));
         setupHpf (p.hpf);
 
         // kerrosten panorointi (NL3-henkinen stereo-unison): paikka ei seuraa viritystä, vaan ±-parit
@@ -530,6 +545,7 @@ public:
             if (state == Fading) { fade *= kFade; if (fade < 1.0e-4) { kill(); return; } }
             else if (env2.st == Env::Idle && released) { kill(); return; }
 
+            fmNow += (fmTarget - fmNow) * kFm;
             double sL = 0.0, sR = 0.0;
             for (int k = 0; k < uni; ++k)
             {
@@ -537,12 +553,15 @@ public:
                 double o1 = osc[0][k].tick (sh[0], inc[0][k], w, dw);
                 double o2;
                 const bool syncNow = p.sync && w;
-                if (syncNow) o2 = osc[1][k].tickSync (sh[1], inc[1][k], dw);
-                else { bool w2; double d2; o2 = osc[1][k].tick (sh[1], inc[1][k], w2, d2); }
+                // FM: DCO 1:n lähtö (ennen mikseriä, joten DCO 1:n tason voi vetää nollaan) siirtää DCO 2:n sinin ja kolmion vaihetta
+                const double pm = fmOn ? fmNow * o1 * (1.0 / (2.0 * kPi)) : 0.0;
+                if (syncNow) o2 = osc[1][k].tickSync (sh[1], inc[1][k], dw, pm);
+                else { bool w2; double d2; o2 = osc[1][k].tick (sh[1], inc[1][k], w2, d2, pm); }
+                const double rm = ringL > 0.0 ? ringL * o1 * o2 : 0.0;
                 if (superL[0] > 0.0) o1 += superL[0] * ss[0][k].tick (inc[0][k]);
                 if (superL[1] > 0.0) o2 += superL[1] * ss[1][k].tick (inc[1][k], syncNow ? dw : -1.0);
-                if (stereo) { sL += gl[0][k] * lvl1 * o1 + gl[1][k] * lvl2 * o2; sR += gr[0][k] * lvl1 * o1 + gr[1][k] * lvl2 * o2; }
-                else sL += lvl1 * o1 + lvl2 * o2;
+                if (stereo) { sL += gl[0][k] * lvl1 * o1 + gl[1][k] * (lvl2 * o2 + rm); sR += gr[0][k] * lvl1 * o1 + gr[1][k] * (lvl2 * o2 + rm); }
+                else sL += lvl1 * o1 + lvl2 * o2 + rm;
             }
             sL *= uniNorm; sR *= uniNorm;
             bool ws; double ds;
@@ -580,6 +599,7 @@ private:
     VoiceFilter filt[2];
     Env env1, env2;
     double envNow1 = 0.0;
+    double fmNow = 0.0, fmTarget = 0.0;
     int curNote = 60;
     double target = 60, pitch = 60, velocity = 1.0, penv = 0.0, lfoT = 0.0, fade = 1.0, trem = 1.0;
     double lfoPh[2] {}, lfoSh[2] {};
@@ -675,7 +695,7 @@ private:
                 default: break;
             }
             const double w = std::clamp (op.pw + op.pwm * mod + 0.02 * an * cardPw, 0.0, 0.92);
-            sh[o].a = op.super ? 0.0 : op.saw; sh[o].b = op.pulse; sh[o].c = op.pwsaw;
+            sh[o].a = op.super ? 0.0 : op.saw; sh[o].b = op.pulse; sh[o].c = op.pwsaw; sh[o].d = op.sine; sh[o].e = op.tri;
             sh[o].raw = p.alias;
             subShape.raw = p.alias;
             superL[o] = op.super ? 1.15 * op.saw : 0.0;
@@ -686,6 +706,11 @@ private:
                 subInc = std::min (0.45, f / (p.subOct ? 4.0 : 2.0) / fs);
         }
 
+        // FM: määrä 0..1 (+ ENV 1) -> indeksi 0..12 rad (neliöllinen: alkupää tarkka)
+        {
+            const double a = std::clamp ((double) p.fm + p.fmEnv * envNow1, 0.0, 1.0);
+            fmTarget = 12.0 * a * a;
+        }
         // suodin
         const double kt = p.keyTrack * (pitch - 60.0) / 12.0;
         const double envOct = 7.0 * p.envAmt * envNow1;
@@ -962,8 +987,14 @@ public:
         const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f, doExc = p.excAmt > 0.001f;
         const double dPpq = bpm / 60.0 / fs;
         const double phOff = 0.25 * kfx::phaserQuarters (p.phRate);
+        const bool excMod = doExc && (std::abs (p.lfo[0].toExc) > 0.001f || std::abs (p.lfo[1].toExc) > 0.001f);
         for (int i = 0; i < n; ++i)
         {
+            if (excMod && (i % Voice::kCtl) == 0)   // LFO -> exciterin taajuus (ohjausnopeus)
+            {
+                const size_t st = (size_t) std::min (i / Voice::kCtl, steps - 1);
+                exciter.set (p.excAmt, p.excHz * std::exp2 (p.lfo[0].toExc * glfo[0][st] + p.lfo[1].toExc * glfo[1][st]));
+            }
             float l = L[i], r = R[i];
             if (doDist) { l = dist[0].process (l); r = dist[1].process (r); }
             else

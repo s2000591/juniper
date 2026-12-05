@@ -109,6 +109,25 @@ static std::vector<Ev> bassline()
 
 int main (int argc, char** argv)
 {
+    if (argc > 3 && std::string (argv[1]) == "--render")   // presetin viritys: engine_test --render "nimi" ulos.wav [pad|pluck|bell]
+    {
+        for (auto& pr : presets())
+            if (std::string (pr.name) == argv[2])
+            {
+                Params p = defaultParams();
+                for (auto& kv : pr.values) if (auto* d = findDef (kv.first)) d->set (p, kv.second); else std::printf ("tuntematon %s\n", kv.first);
+                const std::string pat = argc > 4 ? argv[4] : "pad";
+                std::vector<Ev> ev; double secs = 6.0;
+                if (pat == "pad") { for (int n : { 43, 55, 59, 62, 67, 71 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.5, n, false, 0 }); } }
+                else if (pat == "bell") { for (int n : { 46, 50, 53 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.0, n, false, 0 }); } }
+                else { const int m[8] = { 57, 60, 64, 69, 72, 69, 64, 60 }; secs = 4.0; for (int i = 0; i < 20; ++i) { ev.push_back ({ i * 0.176, m[i % 8], true, 0.8f }); ev.push_back ({ i * 0.176 + 0.12, m[i % 8], false, 0 }); } }
+                auto r = render (p, ev, secs);
+                writeWav (argv[3], r.L, r.R);
+                std::printf ("%s: huippu %.2f rms %.1f dB%s\n", pr.name, r.peak, db (r.rms), r.bad ? " NaN!" : "");
+                return 0;
+            }
+        std::printf ("presettiä ei löydy\n"); return 1;
+    }
     const std::string dir = argc > 1 ? argv[1] : "build/out";
     int fails = 0;
 
@@ -338,6 +357,79 @@ int main (int argc, char** argv)
         const bool bad2 = late < 0.02;
         std::printf ("Arp LATCH: soi vapautuksen jälkeen %.3f%s\n", late, bad2 ? "  VIRHE" : "");
         if (bad2) ++fails;
+    }
+    // v0.7: sini, kolmio, FM ja rengasmodulaatio
+    {
+        // yksittäisen taajuuden taso (Goertzel) äänen vakaasta osasta
+        auto tone = [] (const Result& r, double hz, double a = 0.3, double b = 0.9)
+        {
+            double re = 0, im = 0; const size_t i0 = (size_t) (a * SR), i1 = (size_t) (b * SR);
+            for (size_t i = i0; i < i1; ++i) { const double w = 0.5 - 0.5 * std::cos (2 * kPi * (i - i0) / (double) (i1 - i0)); re += w * r.L[i] * std::cos (2 * kPi * hz * i / SR); im += w * r.L[i] * std::sin (2 * kPi * hz * i / SR); }
+            return 2.0 * std::sqrt (re * re + im * im) / (0.5 * (i1 - i0));
+        };
+        Params p = defaultParams();
+        p.osc[0].saw = 0; p.osc[0].sine = 1; p.osc[1].saw = 0; p.osc[1].sine = 1; p.lvl1 = 1; p.lvl2 = 0;
+        p.cutoff = 20000; p.keyTrack = 0; p.analog = 0; p.env2.s = 1; p.env2.a = 0.001f; p.hpf = 1; p.velAmp = 0;
+        const std::vector<Ev> a4 { { 0.0, 69, true, 1.0f }, { 0.95, 69, false, 0 } };
+        auto r = render (p, a4, 1.0);
+        const double f0 = tone (r, 440), h2 = tone (r, 880), h3 = tone (r, 1320);
+        bool bad = r.bad || f0 < 0.05 || h2 > 0.01 * f0 || h3 > 0.03 * f0;   // 3. yläsävel tulee suotimen omasta säröstä (IR3109)
+        std::printf ("Sini: 440 Hz %.3f, 2. ja 3. yläsävel %.1f / %.1f dB%s\n", f0, db (h2 / f0), db (h3 / f0), bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        p.osc[0].sine = 0; p.osc[0].tri = 1;
+        r = render (p, a4, 1.0);
+        const double t1 = tone (r, 440), t3 = tone (r, 1320), t2 = tone (r, 880);
+        bad = r.bad || std::abs (db (t3 / t1) + 19.1) > 1.0 || t2 > 0.01 * t1;   // kolmio: 3. yläsävel 1/9 = -19,1 dB, ei parillisia
+        std::printf ("Kolmio: 3. yläsävel %.1f dB (odotus -19,1), 2. %.1f dB%s\n", db (t3 / t1), db (t2 / t1), bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        // FM: DCO 1 (sini, 440 Hz, taso 0) moduloi DCO 2:ta (sini, +19 st = 1318,5 Hz): sivukaistat 1318,5 ± n * 440.
+        // Indeksi 12 * fm^2: fm 0,4 -> 1,92 rad. Besselin J0(1,92) = 0,270, J1 = 0,581, J2 = 0,330 (suhteet kantoaaltoon ilman FM:ää)
+        p.osc[0].tri = 0; p.osc[0].sine = 1; p.lvl1 = 0; p.lvl2 = 1; p.osc[1].semi = 19;
+        r = render (p, a4, 1.0);
+        const double fc = 440.0 * std::exp2 (19.0 / 12.0); const double c0 = tone (r, fc);
+        p.fm = 0.4f;
+        r = render (p, a4, 1.0);
+        const double j0 = tone (r, fc) / c0, j1 = tone (r, fc + 440) / c0, j2 = tone (r, fc + 880) / c0, j1b = tone (r, fc - 440) / c0;
+        bad = r.bad || std::abs (j0 - 0.270) > 0.04 || std::abs (j1 - 0.581) > 0.04 || std::abs (j2 - 0.330) > 0.04 || std::abs (j1b - 0.581) > 0.04;
+        std::printf ("FM (indeksi 1,92): J0 %.3f (0,270), J1 %.3f / %.3f (0,581), J2 %.3f (0,330)%s\n", j0, j1, j1b, j2, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        // ENV 1 -> FM: iskussa kirkas, hännässä puhdas sini
+        p.fm = 0; p.fmEnv = 0.8f; p.env1 = { 0.001f, 0.15f, 0.0f, 0.1f };
+        r = render (p, a4, 1.0);
+        const double early = tone (r, fc + 880, 0.005, 0.06) / std::max (1e-9, tone (r, fc, 0.005, 0.06)), late = tone (r, fc + 880, 0.6, 0.9) / std::max (1e-9, tone (r, fc, 0.6, 0.9));
+        bad = r.bad || early < 0.2 || late > 0.01;
+        std::printf ("ENV 1 -> FM: sivukaista / kantoaalto alussa %.2f, lopussa %.4f%s\n", early, late, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        // rengasmodulaatio: 440 x 660 Hz -> 220 ja 1100 Hz, ei alkuperäisiä
+        p.fmEnv = 0; p.lvl2 = 0; p.ring = 1; p.osc[1].semi = 7; p.env1 = defaultParams().env1; p.osc[1].fine = 2;   // 660 Hz (puhdas kvintti olisi 659,3)
+        r = render (p, a4, 1.0);
+        const double rl = tone (r, 220.5), rh = tone (r, 1100.5), ro = tone (r, 440);
+        bad = r.bad || rl < 0.02 || std::abs (db (rh / rl)) > 2.0 || ro > 0.05 * rl;
+        std::printf ("Rengasmodulaatio: 220 Hz %.3f, 1100 Hz %+.1f dB, 440 Hz %.1f dB%s\n", rl, db (rh / rl), db (ro / rl), bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+    }
+    // v0.7: LFO -> exciterin taajuus: diskantin taso vaihtelee LFO:n tahdissa
+    {
+        Params p = defaultParams();
+        p.cutoff = 20000; p.excAmt = 0.8f; p.excHz = 3000; p.env2.s = 1; p.analog = 0; p.lfo[1].rate = 2.0f; p.lfo[1].shape = lSine;
+        auto swing = [&] (float amt)
+        {
+            p.lfo[1].toExc = amt;
+            auto r = render (p, { { 0.0, 48, true, 1.0f }, { 2.9, 48, false, 0 } }, 3.0);
+            // yli 6 kHz:n energia 50 ms:n ikkunoissa (kahden näytteen erotus kahdesti = karkea ylipäästö)
+            double mn = 1e9, mx = 0; bool bad = r.bad;
+            for (double t = 0.5; t < 2.8; t += 0.05)
+            {
+                double e = 0;
+                for (size_t i = (size_t) (t * SR) + 2; i < (size_t) ((t + 0.05) * SR); ++i) { const double d = r.L[i] - 2.0 * r.L[i - 1] + r.L[i - 2]; e += d * d; }
+                mn = std::min (mn, e); mx = std::max (mx, e);
+            }
+            return bad ? -1.0 : 10.0 * std::log10 (mx / mn);
+        };
+        const double s0 = swing (0.0f), s1 = swing (2.0f);
+        const bool bad = s0 < 0 || s1 < 0 || s1 < s0 + 2.0;
+        std::printf ("LFO 2 -> exciter: diskantin vaihtelu %.1f dB -> %.1f dB%s\n", s0, s1, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
     }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);
     return fails ? 1 : 0;

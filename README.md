@@ -181,6 +181,10 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **5.12.2026, v0.7.0:** Nord Lead 3 -henkiset äänet (docs/PALAUTE.md kohta 16). DCO:ihin **sini** ja **kolmio**,
+  uusi osio **FM / RENGAS** (FM: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta; ENV 1 -> FM; rengasmodulaatio),
+  **LFO 1 / 2 -> exciterin taajuus** (EXCIT.). Yhdeksän **Pohjoinen:**-presettiä (kirkkaat padit, FM-kellot, pluckit),
+  sovitettu käyttäjän NL3-äänitteeseen mittaamalla.
 - **5.12.2026, v0.6.3:** kirjaston suodin- ja efektiparannukset (kirjasto 1911dc1, mittaukset kirjaston
   `docs/suotimien-parannus.md`). **IR3109** (oletussuodin) on nyt viiveetön: resonanssi ja viritys pysyvät koko
   alueella (ennen resonanssi hiipui cutoffin noustessa, 8 kHz:ssä +2 dB vs. nyt +24 dB), joten korkean cutoffin ja

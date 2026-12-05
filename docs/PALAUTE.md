@@ -49,5 +49,19 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
 
 ## 5.12.2026 (ideat)
 
-14. **Exciter modulaatiokohteeksi** (käyttäjä 5.12.). Idea, ei vielä toteutettu.
+14. **Exciter modulaatiokohteeksi** (käyttäjä 5.12.). **Tehty v0.7.0:** LFO 1 ja LFO 2 -> exciterin taajuus (± 3 oktaavia, EXCIT.-liukusäätimet LFO-osioissa; globaali LFO).
 15. **DAMP-säädin delayhin** (käyttäjä 5.12.): kaikujen diskantin vaimennus. Idea, ei vielä toteutettu.
+
+## 5.12.2026: Nord Lead 3 -äänet (v0.7.0)
+
+16. **NL3-soundsetin äänet Juniperista** (käyttäjä lähetti äänitteen "NL3 Nordish Nature": "kirkkaat padit, kähisevät
+    kellotyyppiset soundit ja pluckit"). Mitattu äänitteestä: kirkkaissa padeissa suodin on auki ja kirkkaus tulee tiheästä
+    stereo-unisonista ja kohinasta (1-4 kHz vain 0,6 dB alle 250-1000 Hz:n); kellot ovat FM:ää (osasäveliä yli 11 kHz:iin,
+    oktaavikerrannaiset korostuvat); pluckeissa kirkas isku kestää alle 50 ms. **Tehty v0.7.0:**
+    - DCO 1 ja 2: **sini** ja **kolmio** (uudet liukusäätimet aaltojen rivissä).
+    - **FM**: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta (indeksi 0-12 rad, testissä Besselin funktioiden mukainen),
+      **ENV 1 -> FM** (±), **rengasmodulaatio**. Uusi osio FM / RENGAS. Rajoitus: FM ei vaikuta DCO 2:n sahaan ja pulsseihin.
+    - Presetit **Pohjoinen:** kirkas padi, ilmapadi, lasipadi, kähisevä kello, FM-kello, rengaskello, pluck, FM-pluck,
+      kirkas pluck. Kaistojen tasapaino sovitettu äänitteen vastaaviin kohtiin (useimmat kaistat muutaman dB:n sisällä);
+      ei kuunneltu korvalla. Kähisevä kello soitetaan matalalta (C2-C4): oskillaattorit ovat kolme oktaavia nuotin yläpuolella.
+    - Ei tehty: NL3:n Dual Sine (oskillaattorin sisäinen 2-op FM, yhteensä 4 operaattoria), synkattu kohina, kohinan väri.

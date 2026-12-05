@@ -421,6 +421,65 @@ inline const std::vector<Preset>& presets()
             { "o1saw", 1 }, { "ftype", 20 }, { "cutoff", 260 }, { "reso", 0.82f }, { "drive", 0.55f }, { "envAmt", 0.6f },
             { "e1d", 0.22f }, { "e1s", 0 }, { "e2s", 1 }, { "e2r", 0.05f }, { "vmode", 2 }, { "glide", 0.04f }, { "glideMode", 2 },
             { "volume", 0 } } },
+        // ------------------------------------------------------------------ v0.7: Pohjoinen (Nord Lead 3 -henkiset)
+        // Sovitettu käyttäjän äänitteeseen "NL3 Nordish Nature" (5.12.2026) mittaamalla: kirkkaat padit (suodin auki, tiheä
+        // stereo-unison ja kohina: 1-4 kHz lähes yhtä voimakas kuin 250-1000 Hz), FM-kellot (kantoaalto : modulaattori 8:1
+        // hieman sivussa, osasäveliä yli 11 kHz:iin) ja pluckit (kirkas isku alle 50 ms, runko -20 dB noin 0,2 s:ssa).
+        { "Pohjoinen: kirkas padi", dChords, 60, {
+            { "o1super", 1 }, { "o2super", 1 }, { "o2oct", 3 }, { "lvl1", 0.8f }, { "lvl2", 1 }, { "noise", 0.15f }, { "ssDet", 0.45f }, { "ssMix", 0.8f },
+            { "ftype", 16 }, { "cutoff", 20000 }, { "keyTrack", 0 },
+            { "e2a", 0.35f }, { "e2d", 2.0f }, { "e2s", 0.9f }, { "e2r", 1.6f }, { "velAmp", 0.3f },
+            { "unison", 5 }, { "detune", 0.35f }, { "spread", 1 }, { "excAmt", 0.35f }, { "excHz", 3500 },
+            { "rvMix", 0.25f }, { "rvTime", 0.7f }, { "volume", -6 } } },
+        { "Pohjoinen: ilmapadi", dChords, 60, {
+            { "o1saw", 0 }, { "o1pulse", 0.8f }, { "o1pw", 0.3f }, { "o1pwm", 0.5f }, { "o2saw", 0.7f }, { "o2oct", 3 }, { "o2fine", 6 }, { "lvl2", 0.5f },
+            { "noise", 0.3f }, { "l1rate", 0.35f }, { "l1retrig", 0 },
+            { "ftype", 16 }, { "cutoff", 12000 }, { "reso", 0.1f }, { "hpf", 2 }, { "envAmt", 0.15f }, { "e1a", 1.5f }, { "e1d", 3.0f }, { "e1s", 0.6f },
+            { "e2a", 0.8f }, { "e2s", 1 }, { "e2r", 2.2f }, { "velAmp", 0.3f },
+            { "unison", 3 }, { "detune", 0.4f }, { "spread", 0.7f }, { "chorus", 1 }, { "rvMix", 0.3f }, { "rvTime", 0.8f }, { "volume", -4 } } },
+        { "Pohjoinen: lasipadi", dChords, 60, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 3 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 2 }, { "o2fine", 4 },
+            { "lvl1", 0.3f }, { "lvl2", 1 }, { "fm", 0.45f }, { "fmEnv", 0.2f }, { "noise", 0.03f },
+            { "cutoff", 20000 }, { "ftype", 16 }, { "e1a", 1.2f }, { "e1d", 2.5f }, { "e1s", 0.4f },
+            { "e2a", 0.5f }, { "e2s", 1 }, { "e2r", 2.0f }, { "velAmp", 0.3f },
+            { "unison", 3 }, { "detune", 0.3f }, { "spread", 1 }, { "chorus", 2 }, { "rvMix", 0.3f }, { "rvTime", 0.8f }, { "volume", -5 } } },
+        { "Pohjoinen: kähisevä kello", dChords, 60, {
+            // DCO 1 ja 2 kolme oktaavia nuotin yläpuolella (2' + 12), suhde 1:1 hieman sivussa: kirkas, huojuva yläsävelsarja;
+            // sub (−2 okt DCO 1:stä = oktaavi nuotin yläpuolella) antaa rungon. Soita matalalta (C2-C4).
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 4 }, { "o1semi", 12 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 4 }, { "o2semi", 12 }, { "o2fine", 4 },
+            { "lvl1", 0 }, { "lvl2", 1 }, { "sub", 0.45f }, { "subOct", 1 }, { "fm", 0.65f }, { "fmEnv", 0.15f }, { "noise", 0.08f },
+            { "ftype", 16 }, { "cutoff", 20000 }, { "keyTrack", 0 }, { "e1a", 0.001f }, { "e1d", 1.5f }, { "e1s", 0.3f },
+            { "e2a", 0.002f }, { "e2d", 4.0f }, { "e2s", 0.5f }, { "e2r", 2.5f }, { "velAmp", 0.4f },
+            { "unison", 3 }, { "detune", 0.22f }, { "spread", 1 }, { "rvMix", 0.3f }, { "rvTime", 0.8f }, { "volume", -6 } } },
+        { "Pohjoinen: FM-kello", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 2 }, { "o1semi", 7 }, { "o1fine", 12 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 2 },
+            { "lvl1", 0 }, { "lvl2", 1 }, { "fm", 0.15f }, { "fmEnv", 0.55f },
+            { "ftype", 16 }, { "cutoff", 20000 }, { "e1a", 0.001f }, { "e1d", 1.1f }, { "e1s", 0 }, { "e1r", 1.0f },
+            { "e2a", 0.001f }, { "e2d", 2.8f }, { "e2s", 0 }, { "e2r", 2.0f }, { "velAmp", 0.6f },
+            { "unison", 2 }, { "detune", 0.15f }, { "spread", 0.8f }, { "dlTime", 5 }, { "dlMix", 0.15f }, { "rvMix", 0.3f }, { "rvTime", 0.7f }, { "volume", 1 } } },
+        { "Pohjoinen: rengaskello", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o2saw", 0 }, { "o2tri", 1 }, { "o2semi", 19 }, { "o2fine", 9 },
+            { "lvl1", 0.5f }, { "lvl2", 0 }, { "ring", 1 },
+            { "ftype", 16 }, { "cutoff", 14000 }, { "e2a", 0.001f }, { "e2d", 2.2f }, { "e2s", 0 }, { "e2r", 1.8f }, { "velAmp", 0.6f },
+            { "unison", 2 }, { "detune", 0.2f }, { "spread", 0.8f }, { "rvMix", 0.3f }, { "rvTime", 0.7f }, { "volume", 2 } } },
+        { "Pohjoinen: pluck", dMelody, 60, {
+            { "o1saw", 1 }, { "o2saw", 0 }, { "o2pulse", 1 }, { "o2pw", 0.2f }, { "o2fine", 5 }, { "lvl2", 0.6f },
+            { "ftype", 1 }, { "cutoff", 600 }, { "reso", 0.15f }, { "envAmt", 0.8f }, { "keyTrack", 0.6f }, { "velCut", 0.4f },
+            { "e1a", 0.001f }, { "e1d", 0.09f }, { "e1s", 0 }, { "e1r", 0.09f },
+            { "e2a", 0.001f }, { "e2d", 0.28f }, { "e2s", 0 }, { "e2r", 0.2f }, { "velAmp", 0.6f },
+            { "dlTime", 3 }, { "dlFb", 0.3f }, { "dlMix", 0.12f }, { "rvMix", 0.1f }, { "volume", 2 } } },
+        { "Pohjoinen: FM-pluck", dMelody, 60, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 3 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2tri", 0.3f },
+            { "lvl1", 0 }, { "lvl2", 1 }, { "fm", 0.05f }, { "fmEnv", 0.7f },
+            { "ftype", 16 }, { "cutoff", 20000 }, { "e1a", 0.001f }, { "e1d", 0.09f }, { "e1s", 0 }, { "e1r", 0.09f },
+            { "e2a", 0.001f }, { "e2d", 0.45f }, { "e2s", 0 }, { "e2r", 0.3f }, { "velAmp", 0.6f },
+            { "dlTime", 3 }, { "dlFb", 0.35f }, { "dlMix", 0.15f }, { "rvMix", 0.15f }, { "volume", 3 } } },
+        { "Pohjoinen: kirkas pluck", dMelody, 60, {
+            { "o1super", 1 }, { "o2super", 1 }, { "o2oct", 3 }, { "lvl2", 0.5f }, { "ssDet", 0.4f }, { "ssMix", 0.7f }, { "noise", 0.1f },
+            { "ftype", 16 }, { "cutoff", 2500 }, { "envAmt", 0.65f },
+            { "e1a", 0.001f }, { "e1d", 0.25f }, { "e1s", 0.1f }, { "e1r", 0.3f },
+            { "e2a", 0.001f }, { "e2d", 0.7f }, { "e2s", 0 }, { "e2r", 0.5f }, { "velAmp", 0.5f },
+            { "unison", 3 }, { "detune", 0.3f }, { "spread", 1 }, { "dlTime", 5 }, { "dlFb", 0.4f }, { "dlMix", 0.2f }, { "rvMix", 0.2f }, { "volume", 1 } } },
     };
     return p;
 }

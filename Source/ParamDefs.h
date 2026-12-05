@@ -230,6 +230,16 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "arpOct", "Arp-oktaavit", 1, 4, 1, 0, fmInt, nullptr, JP_SET (p.arpOct = toI (v)) });
         v.push_back ({ "arpGate", "Arp-gate", 0.05f, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.arpGate = v) });
         v.push_back ({ "arpLatch", "Arp-latch", 0, 1, 0, 0, fmChoice, &onOffNames(), JP_SET (p.arpLatch = v > 0.5f) });
+        // v0.7 (aina loppuun: tunnisteiden järjestys ei saa muuttua): sini ja kolmio, FM, rengasmodulaatio
+        v.push_back ({ "o1sine", "Osc 1 sini", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[0].sine = v) });
+        v.push_back ({ "o1tri", "Osc 1 kolmio", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[0].tri = v) });
+        v.push_back ({ "o2sine", "Osc 2 sini", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[1].sine = v) });
+        v.push_back ({ "o2tri", "Osc 2 kolmio", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[1].tri = v) });
+        v.push_back ({ "fm", "FM", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.fm = v) });
+        v.push_back ({ "fmEnv", "ENV 1 -> FM", -1, 1, 0, 0, fmBi, nullptr, JP_SET (p.fmEnv = v) });
+        v.push_back ({ "ring", "Rengasmodulaatio", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.ring = v) });
+        v.push_back ({ "l1exc", "LFO 1 -> exciter", -3, 3, 0, 0, fmOct, nullptr, JP_SET (p.lfo[0].toExc = v) });
+        v.push_back ({ "l2exc", "LFO 2 -> exciter", -3, 3, 0, 0, fmOct, nullptr, JP_SET (p.lfo[1].toExc = v) });
         return v;
     }();
     return d;
