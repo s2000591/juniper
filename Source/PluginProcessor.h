@@ -40,9 +40,17 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<int> voicesLit { 0 };   // käyttöliittymän ääni-LEDeille
     std::atomic<int> programChanged { 0 };
+    // v0.8 MORPH: B-tila (arvot defs()-järjestyksessä); A = nykyiset säätimet
+    void storeMorphB();
+    void clearMorphB();
+    bool hasMorphB() const { return morphHas.load(); }
+    std::atomic<float> morphNow { 0.0f };   // käyttöliittymälle
 
 private:
-    jp::Params readParams() const;
+    jp::Params readParams();
+    std::vector<std::atomic<float>> morphB;
+    std::atomic<bool> morphHas { false };
+    double mwNow = 0.0, atNow = 0.0, morphSm = 0.0;
 
     std::unique_ptr<jp::Engine> engine;
     std::vector<std::atomic<float>*> raw;   // defs()-järjestyksessä

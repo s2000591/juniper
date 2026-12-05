@@ -82,6 +82,7 @@ inline const Names& chordNames()
 inline const Names& superNames() { static const Names n { "Saha", "Super" }; return n; }
 inline const Names& oscStartNames() { static const Names n { "Vapaa", "Reunasta", "Nollasta" }; return n; }
 inline const Names& aliasNames() { static const Names n { "Siisti", "Aliasoi" }; return n; }
+inline const Names& morphSrcNames() { static const Names n { "Pois", "Modpyörä", "Aftertouch" }; return n; }
 inline const Names& onOffNames() { static const Names n { "Pois", "Päällä" }; return n; }
 inline const Names& arpModeNames() { static const Names n { "Ylös", "Alas", "Ylös-alas", "Satunnainen", "Soittojärjestys" }; return n; }
 inline const Names& arpRateNames() { static const Names n { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32" }; return n; }
@@ -117,7 +118,7 @@ inline void addLfo (std::vector<Def>& d)
     static const std::string ids[] = { pre + "shape", pre + "rate", pre + "sync", pre + "delay", pre + "retrig",
                                        pre + "pitch", pre + "cut", pre + "amp" };
     static const std::string names[] = { nm + "muoto", nm + "nopeus", nm + "tahti", nm + "viive", nm + "vaihe",
-                                         nm + "-> sävel", nm + "-> cutoff", nm + "-> taso" };
+                                         nm + "-> sävel", nm + (L == 0 ? "-> cutoff (ei käytössä)" : "-> cutoff"), nm + "-> taso" };
     d.push_back ({ ids[0].c_str(), names[0].c_str(), 0, 5, 1, 0, fmChoice, &lfoShapeNames(), JP_SET (p.lfo[L].shape = toI (v)) });
     d.push_back ({ ids[1].c_str(), names[1].c_str(), 0.03f, 30, L == 0 ? 5.0f : 0.5f, 2.0f, fmHz, nullptr, JP_SET (p.lfo[L].rate = v) });
     d.push_back ({ ids[2].c_str(), names[2].c_str(), 0, 13, 0, 0, fmChoice, &syncNames(), JP_SET (p.lfo[L].sync = toI (v)) });
@@ -163,7 +164,7 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "lvl1", "Osc 1 taso", 0, 1, 1, 0, fmPct, nullptr, JP_SET (p.lvl1 = v) });
         v.push_back ({ "lvl2", "Osc 2 taso", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.lvl2 = v) });
         v.push_back ({ "sub", "Sub", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.sub = v) });
-        v.push_back ({ "subOct", "Sub-oktaavi", 0, 1, 0, 0, fmChoice, &subOctNames(), JP_SET (p.subOct = toI (v)) });
+        v.push_back ({ "subOct", "Sub-oktaavi (ei käytössä)", 0, 1, 0, 0, fmChoice, &subOctNames(), JP_SET (p.subOct = toI (v)) });
         v.push_back ({ "noise", "Kohina", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.noise = v) });
         // SÄVEL
         v.push_back ({ "glide", "Glide", 0, 5, 0, 0.3f, fmSec, nullptr, JP_SET (p.glide = v) });
@@ -239,17 +240,37 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "fmEnv", "ENV 1 -> FM", -1, 1, 0, 0, fmBi, nullptr, JP_SET (p.fmEnv = v) });
         v.push_back ({ "ring", "Rengasmodulaatio", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.ring = v) });
         v.push_back ({ "l1exc", "LFO 1 -> exciter", -3, 3, 0, 0, fmOct, nullptr, JP_SET (p.lfo[0].toExc = v) });
-        v.push_back ({ "l2exc", "LFO 2 -> exciter", -3, 3, 0, 0, fmOct, nullptr, JP_SET (p.lfo[1].toExc = v) });
+        v.push_back ({ "l2exc", "LFO 2 -> exciter (ei käytössä)", -3, 3, 0, 0, fmOct, nullptr, JP_SET (p.lfo[1].toExc = v) });
+        // v0.8: delayn DAMP, morph (modpyörä / aftertouch kohti tallennettua B-tilaa)
+        v.push_back ({ "dlDamp", "Delay-damp", 0, 1, 0.4f, 0, fmPct, nullptr, JP_SET (p.dlDamp = v) });
+        v.push_back ({ "morphSrc", "Morph-lähde", 0, 2, 0, 0, fmChoice, &morphSrcNames(), JP_SET (p.morphSrc = toI (v)) });
         return v;
     }();
     return d;
 }
 #undef JP_SET
 
+// v0.8 MORPH: jatkuvat arvot liukuvat nykyisestä (A) tallennettuun B-tilaan; valinnat, kytkimet ja kokonaisluvut eivät
+// muutu. Logaritmiset ja vinoutetut alueet (taajuudet, ajat) liukuvat geometrisesti, kuten nupin asento.
+inline bool morphable (const Def& d) { return d.fmt != fmChoice && d.fmt != fmBool && d.fmt != fmInt && std::string (d.id) != "morphSrc"; }
+inline float morphValue (const Def& d, float a, float b, double m)
+{
+    if (m <= 0.0 || a == b) return a;
+    if (d.centre != 0.0f && d.lo > 0.0f && a > 0.0f && b > 0.0f) return (float) (a * std::pow ((double) b / a, m));
+    return (float) (a + (b - a) * m);
+}
+
 inline const Def* findDef (const std::string& id)
 {
     for (auto& d : defs()) if (id == d.id) return &d;
     return nullptr;
+}
+
+inline int defIndex (const std::string& id)
+{
+    const auto& d = defs();
+    for (size_t i = 0; i < d.size(); ++i) if (id == d[i].id) return (int) i;
+    return -1;
 }
 
 inline Params defaultParams()

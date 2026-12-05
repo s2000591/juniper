@@ -50,7 +50,7 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
 ## 5.12.2026 (ideat)
 
 14. **Exciter modulaatiokohteeksi** (käyttäjä 5.12.). **Tehty v0.7.0:** LFO 1 ja LFO 2 -> exciterin taajuus (± 3 oktaavia, EXCIT.-liukusäätimet LFO-osioissa; globaali LFO).
-15. **DAMP-säädin delayhin** (käyttäjä 5.12.): kaikujen diskantin vaimennus. Idea, ei vielä toteutettu.
+15. **DAMP-säädin delayhin** (käyttäjä 5.12.): kaikujen diskantin vaimennus. **Tehty v0.8.0** (DELAY: DAMP; 40 % = entinen kiinteä 7 kHz).
 
 ## 5.12.2026: Nord Lead 3 -äänet (v0.7.0)
 
@@ -65,3 +65,20 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
       kirkas pluck. Kaistojen tasapaino sovitettu äänitteen vastaaviin kohtiin (useimmat kaistat muutaman dB:n sisällä);
       ei kuunneltu korvalla. Kähisevä kello soitetaan matalalta (C2-C4): oskillaattorit ovat kolme oktaavia nuotin yläpuolella.
     - Ei tehty: NL3:n Dual Sine (oskillaattorin sisäinen 2-op FM, yhteensä 4 operaattoria), synkattu kohina, kohinan väri.
+
+## 5.12.2026: kasvu hallintaan (v0.8.0)
+
+17. **Juniper ei saa paisua** (käyttäjä 5.12.: "jatkaa kehitystä ilman että se paisuu liikaa kuin pullataikina"). Sovitut
+    periaatteet: ulkoasun koko pysyy (ei uusia osioita), uusi ominaisuus mahtuu olemassa olevaan osioon tai korvaa jotain,
+    yksi monikäyttöinen säädin mieluummin kuin monta, joka versiossa myös karsitaan. **Tehty v0.8.0:**
+    - **MORPH** (ÄÄNET-osio): modpyörä tai aftertouch liu'uttaa kaikki liukusäätimet nykyisistä (A) tallennettuun B-tilaan
+      (TALLENNA B / POISTA B). Taajuudet ja ajat liukuvat geometrisesti. B tallentuu projektiin; presetillä voi olla oma B.
+    - **Sinin LEVEYS** = sisäinen FM 1:1 (Nord Lead 3:n Dual Sine -henkinen); PWM liikuttaa sitäkin. Ei uutta säädintä.
+    - **DAMP** delayhin (korvaa kiinteän 7 kHz:n suotimen).
+    - Karsittu: **sub-oktaavin valinta** (sub aina −1 okt), **LFO 2 -> exciter** ja **LFO 1 -> cutoff**: LFO 1 = vibrato ja
+      exciter, LFO 2 = cutoff (8 presettiä käytti LFO 2:ta cutoffiin, 4 LFO 1:tä). Alkuvaihe jää (käyttäjä).
+      Parametrit jäävät isännälle nimellä "(ei käytössä)", jotta vanhat projektit avautuvat.
+    - Presettien siirrot: Steiner-kirkuna ja S&H-robotti LFO 1 -> LFO 2; Kosmos-pulssi LFO:t vaihdettu keskenään
+      (tremolo LFO 1:een); Tuuli menetti nopean S&H-cutoff-liikkeen (0,4 okt), hidas pyyhkäisy jää; Hoover tumma ja
+      Pimeä drone: sub nousee oktaavin; kähisevä kello: sub pois.
+    - Uudet presetit: morph-padi, morph-kello (pyörä), dual sine -lead.

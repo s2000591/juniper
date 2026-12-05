@@ -55,6 +55,8 @@ inline double arpBeats (int idx)
     return b[std::clamp (idx, 0, 5)];
 }
 enum ArpMode { amUp = 0, amDown, amUpDown, amRandom, amPlayed, amCount };
+// delayn DAMP 0..1 -> takaisinkytkennän alipäästö: 0 = 20 kHz (kirkas), 0.4 = 7 kHz (ennen v0.8 kiinteä), 1 = noin 1,4 kHz
+inline double dampHz (double d) { return 20000.0 * std::pow (7000.0 / 20000.0, std::clamp (d, 0.0, 1.0) / 0.4); }
 inline double delayBeats (int idx)
 {
     static const double b[] = { 0.25, 1.0 / 3.0, 0.375, 0.5, 2.0 / 3.0, 0.75, 1.0, 4.0 / 3.0, 1.5, 2.0, 4.0 };
@@ -118,6 +120,8 @@ struct Params
     int chord = 0;                           // chord memory: 0 = pois, muuten chordTable()-rivi
     int chordIv[3] = { 7, 12, 0 };           // Oma sointu: lisäsävelet puolisävelinä (0 = ei)
     float volumeDb = 0.0f;
+    int morphSrc = 0;                        // v0.8: 0 pois, 1 modpyörä, 2 aftertouch (laskenta pluginissa: Morph.h)
+    float dlDamp = 0.4f;                     // v0.8: delayn toistojen diskantin vaimennus (0.4 = 7 kHz kuten ennen)
     float excAmt = 0.0f, excHz = 3000.0f;    // exciter (phaserin jälkeen, ennen delayta ja kaikua); 0 = pois
     bool arpOn = false, arpLatch = false;    // arpeggiaattori
     int arpMode = amUp, arpRate = 3, arpOct = 1;
@@ -194,6 +198,7 @@ struct Shape
 {
     double a = 1, b = 0, c = 0, pw = 0.5; // saha, pulssi, PWM-saha, pulssin osuus (0.04..0.5)
     double d = 0, e = 0;                   // sini, kolmio (ei reunoja; FM siirtää näiden vaihetta)
+    double sm = 0;                         // v0.8: sinin sisäinen FM 1:1 (LEVEYS): sin (2πp + sm sin 2πp), NL3:n Dual Sine -henkinen
     bool raw = false;                      // aliasointi: reunat ilman BLEP-korjausta (lofi)
     // pm = vaihemodulaatio jaksoina (FM): vaikuttaa siniin ja kolmioon; saha ja pulssit pysyvät (reunakorjaus säilyy)
     double at (double p, double pm = 0.0) const
@@ -205,7 +210,7 @@ struct Shape
         if (d != 0.0 || e != 0.0)
         {
             double pp = p + pm; pp -= std::floor (pp);
-            if (d != 0.0) y += d * std::sin (2.0 * kPi * pp);
+            if (d != 0.0) y += d * std::sin (2.0 * kPi * pp + sm * std::sin (2.0 * kPi * pp));
             if (e != 0.0) y += e * (pp < 0.25 ? 4.0 * pp : pp < 0.75 ? 2.0 - 4.0 * pp : 4.0 * pp - 4.0);
         }
         return y;
@@ -702,8 +707,9 @@ private:
             if (op.super)
                 for (int k = 0; k < uni; ++k) { ss[o][k].set (p.ssDet, p.ssMix); ss[o][k].setAliasing (p.alias); }
             sh[o].pw = 0.5 - 0.46 * w;
+            sh[o].sm = 2.0 * w * w;   // v0.8: LEVEYS (ja PWM) kirkastaa siniä: 0 = puhdas, ylhäällä sahamainen (neliöllinen: alkupää hienovarainen)
             if (o == 0)
-                subInc = std::min (0.45, f / (p.subOct ? 4.0 : 2.0) / fs);
+                subInc = std::min (0.45, f / 2.0 / fs);   // v0.8: aina −1 okt (sub-oktaavin valinta poistettu)
         }
 
         // FM: määrä 0..1 (+ ENV 1) -> indeksi 0..12 rad (neliöllinen: alkupää tarkka)
@@ -715,7 +721,7 @@ private:
         const double kt = p.keyTrack * (pitch - 60.0) / 12.0;
         const double envOct = 7.0 * p.envAmt * envNow1;
         const double velOct = 3.0 * p.velCut * (velocity - 0.5);
-        const double lfoOct = lv[0] * p.lfo[0].toCut + lv[1] * p.lfo[1].toCut;
+        const double lfoOct = lv[1] * p.lfo[1].toCut;   // v0.8: vain LFO 2 -> cutoff (LFO 1 -> exciter)
         const double anOct = an * 0.12 * cardCut;
         const double cut = std::clamp (p.cutoff * std::exp2 (kt + envOct + velOct + lfoOct + anOct), 20.0, 20000.0);
         filt[0].set (cut, p.reso, p.drive, p.luonne, an);
@@ -987,13 +993,13 @@ public:
         const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f, doExc = p.excAmt > 0.001f;
         const double dPpq = bpm / 60.0 / fs;
         const double phOff = 0.25 * kfx::phaserQuarters (p.phRate);
-        const bool excMod = doExc && (std::abs (p.lfo[0].toExc) > 0.001f || std::abs (p.lfo[1].toExc) > 0.001f);
+        const bool excMod = doExc && std::abs (p.lfo[0].toExc) > 0.001f;   // v0.8: vain LFO 1 -> exciter
         for (int i = 0; i < n; ++i)
         {
             if (excMod && (i % Voice::kCtl) == 0)   // LFO -> exciterin taajuus (ohjausnopeus)
             {
                 const size_t st = (size_t) std::min (i / Voice::kCtl, steps - 1);
-                exciter.set (p.excAmt, p.excHz * std::exp2 (p.lfo[0].toExc * glfo[0][st] + p.lfo[1].toExc * glfo[1][st]));
+                exciter.set (p.excAmt, p.excHz * std::exp2 (p.lfo[0].toExc * glfo[0][st]));
             }
             float l = L[i], r = R[i];
             if (doDist) { l = dist[0].process (l); r = dist[1].process (r); }
@@ -1153,7 +1159,7 @@ private:
         for (auto& ph : phaser) ph.set (p.phAmt, p.phRate, p.phFb);
         delay.set (std::min (5.9, kfx::beatsToSeconds (bpm, delayBeats (p.dlTime))), 1.0, p.dlFb, p.dlMix);
         delay.setMode (p.dlMode);
-        delay.setFilters (120.0, 7000.0);
+        delay.setFilters (120.0, dampHz (p.dlDamp));
         const double t = p.rvTime;
         sali.set (0.35 + 0.6 * t, 0.5 + 11.5 * t * t, 0.55, 0.8, 0.35, 1.0, 0.35, p.rvMix);
         levy.set (0.3 + 0.6 * t, 0.3 + 0.68 * t, 0.35, 0.9, 0.75, 0.35, p.rvMix);

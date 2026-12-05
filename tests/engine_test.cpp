@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <string>
 #include "ParamDefs.h"
 #include "Presets.h"
@@ -120,8 +121,35 @@ int main (int argc, char** argv)
                 std::vector<Ev> ev; double secs = 6.0;
                 if (pat == "pad") { for (int n : { 43, 55, 59, 62, 67, 71 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.5, n, false, 0 }); } }
                 else if (pat == "bell") { for (int n : { 46, 50, 53 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.0, n, false, 0 }); } }
+                else if (pat == "morph")   // modpyörä 0 -> 1 -> 0 kahdeksassa sekunnissa (MORPH kohti presetin B:tä)
+                {
+                    for (int n : { 48, 55, 60, 64, 67 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 7.5, n, false, 0 }); }
+                    secs = 9.0;
+                }
+                else if (pat == "morphmel")
+                {
+                    const int m[8] = { 69, 72, 76, 81, 84, 81, 76, 72 }; secs = 9.0;
+                    for (int i = 0; i < 44; ++i) { ev.push_back ({ i * 0.176, m[i % 8], true, 0.8f }); ev.push_back ({ i * 0.176 + 0.12, m[i % 8], false, 0 }); }
+                }
                 else { const int m[8] = { 57, 60, 64, 69, 72, 69, 64, 60 }; secs = 4.0; for (int i = 0; i < 20; ++i) { ev.push_back ({ i * 0.176, m[i % 8], true, 0.8f }); ev.push_back ({ i * 0.176 + 0.12, m[i % 8], false, 0 }); } }
-                auto r = render (p, ev, secs);
+                std::function<void (Engine&, double)> pb = nullptr;
+                if (! pr.morphB.empty())
+                {
+                    Params b = p; std::vector<float> va, vb;
+                    const auto& D = defs();
+                    // presetin arvot (A) ja B: oletukset + presetin arvot + B:n poikkeamat
+                    std::map<std::string, float> A; for (auto& d : D) A[d.id] = d.def; for (auto& kv : pr.values) A[kv.first] = kv.second;
+                    std::map<std::string, float> B = A; for (auto& kv : pr.morphB) B[kv.first] = kv.second;
+                    pb = [A, B, secs] (Engine& e, double t)
+                    {
+                        const double w = std::clamp (t < secs * 0.45 ? t / (secs * 0.45) : (secs - t) / (secs * 0.45), 0.0, 1.0);   // pyörä ylös ja alas
+                        Params q = defaultParams();
+                        for (auto& d : defs()) d.set (q, morphable (d) ? morphValue (d, A.at (d.id), B.at (d.id), w) : A.at (d.id));
+                        e.setParams (q);
+                    };
+                    (void) b;
+                }
+                auto r = render (p, ev, secs, pb);
                 writeWav (argv[3], r.L, r.R);
                 std::printf ("%s: huippu %.2f rms %.1f dB%s\n", pr.name, r.peak, db (r.rms), r.bad ? " NaN!" : "");
                 return 0;
@@ -408,13 +436,13 @@ int main (int argc, char** argv)
         std::printf ("Rengasmodulaatio: 220 Hz %.3f, 1100 Hz %+.1f dB, 440 Hz %.1f dB%s\n", rl, db (rh / rl), db (ro / rl), bad ? "  VIRHE" : "");
         if (bad) ++fails;
     }
-    // v0.7: LFO -> exciterin taajuus: diskantin taso vaihtelee LFO:n tahdissa
+    // v0.7 / v0.8: LFO 1 -> exciterin taajuus: diskantin taso vaihtelee LFO:n tahdissa
     {
         Params p = defaultParams();
-        p.cutoff = 20000; p.excAmt = 0.8f; p.excHz = 3000; p.env2.s = 1; p.analog = 0; p.lfo[1].rate = 2.0f; p.lfo[1].shape = lSine;
+        p.cutoff = 20000; p.excAmt = 0.8f; p.excHz = 3000; p.env2.s = 1; p.analog = 0; p.lfo[0].rate = 2.0f; p.lfo[0].shape = lSine;
         auto swing = [&] (float amt)
         {
-            p.lfo[1].toExc = amt;
+            p.lfo[0].toExc = amt;
             auto r = render (p, { { 0.0, 48, true, 1.0f }, { 2.9, 48, false, 0 } }, 3.0);
             // yli 6 kHz:n energia 50 ms:n ikkunoissa (kahden näytteen erotus kahdesti = karkea ylipäästö)
             double mn = 1e9, mx = 0; bool bad = r.bad;
@@ -428,7 +456,34 @@ int main (int argc, char** argv)
         };
         const double s0 = swing (0.0f), s1 = swing (2.0f);
         const bool bad = s0 < 0 || s1 < 0 || s1 < s0 + 2.0;
-        std::printf ("LFO 2 -> exciter: diskantin vaihtelu %.1f dB -> %.1f dB%s\n", s0, s1, bad ? "  VIRHE" : "");
+        std::printf ("LFO 1 -> exciter: diskantin vaihtelu %.1f dB -> %.1f dB%s\n", s0, s1, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+    }
+    // v0.8: sinin LEVEYS (sisäinen FM 1:1), MORPH-interpolointi, delayn DAMP
+    {
+        auto tone = [] (const Result& r, double hz)
+        {
+            double re = 0, im = 0; const size_t i0 = (size_t) (0.3 * SR), i1 = (size_t) (0.9 * SR);
+            for (size_t i = i0; i < i1; ++i) { const double w = 0.5 - 0.5 * std::cos (2 * kPi * (i - i0) / (double) (i1 - i0)); re += w * r.L[i] * std::cos (2 * kPi * hz * i / SR); im += w * r.L[i] * std::sin (2 * kPi * hz * i / SR); }
+            return 2.0 * std::sqrt (re * re + im * im) / (0.5 * (i1 - i0));
+        };
+        Params p = defaultParams();
+        p.osc[0].saw = 0; p.osc[0].sine = 1; p.cutoff = 20000; p.keyTrack = 0; p.analog = 0; p.env2.s = 1; p.env2.a = 0.001f; p.velAmp = 0;
+        const std::vector<Ev> a4 { { 0.0, 69, true, 1.0f }, { 0.95, 69, false, 0 } };
+        auto r0 = render (p, a4, 1.0);
+        p.osc[0].pw = 0.5f;
+        auto r1 = render (p, a4, 1.0);
+        const double h0 = tone (r0, 880) / tone (r0, 440), h1 = tone (r1, 880) / tone (r1, 440), h3 = tone (r1, 1320) / tone (r1, 440);
+        bool bad = r1.bad || h0 > 0.01 || h1 < 0.15 || h1 > 0.5 || h3 < 0.01;
+        std::printf ("Sinin LEVEYS 50 %%: 2. yläsävel %.1f -> %.1f dB, 3. %.1f dB%s\n", db (h0), db (h1), db (h3), bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        const Def* cut = findDef ("cutoff"); const Def* fb = findDef ("dlFb");
+        const float mc = morphValue (*cut, 500.0f, 8000.0f, 0.5), ml = morphValue (*fb, 0.2f, 0.6f, 0.5);
+        bad = std::abs (mc - 2000.0f) > 1.0f || std::abs (ml - 0.4f) > 1e-5f || morphable (*findDef ("ftype")) || ! morphable (*cut);
+        std::printf ("MORPH: cutoff 500 -> 8000 puolivälissä %.0f Hz (geometrinen 2000), FB %.2f, valinnat eivät liu'u%s\n", mc, ml, bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+        bad = std::abs (dampHz (0.4) - 7000.0) > 1.0 || dampHz (0.0) < 19000.0 || dampHz (1.0) > 1600.0;
+        std::printf ("DAMP: 0 -> %.0f Hz, 0.4 -> %.0f Hz (ennen kiinteä 7000), 1 -> %.0f Hz%s\n", dampHz (0.0), dampHz (0.4), dampHz (1.0), bad ? "  VIRHE" : "");
         if (bad) ++fails;
     }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);

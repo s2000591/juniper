@@ -8,7 +8,15 @@ JuniperProcessor::JuniperProcessor()
 {
     for (const auto& d : jp::defs())
         raw.push_back (apvts.getRawParameterValue (d.id));
+    morphB = std::vector<std::atomic<float>> (jp::defs().size());
 }
+
+void JuniperProcessor::storeMorphB()
+{
+    for (size_t i = 0; i < raw.size(); ++i) morphB[i].store (raw[i]->load());
+    morphHas.store (true);
+}
+void JuniperProcessor::clearMorphB() { morphHas.store (false); }
 
 bool JuniperProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
@@ -24,12 +32,22 @@ void JuniperProcessor::prepareToPlay (double sampleRate, int)
     prepared = true;
 }
 
-jp::Params JuniperProcessor::readParams() const
+jp::Params JuniperProcessor::readParams()
 {
     jp::Params p;
     const auto& d = jp::defs();
+    // MORPH: lähde (modpyörä / aftertouch) pehmennetään lohkoittain (ei napsahduksia)
+    const int src = juce::roundToInt (raw[(size_t) jp::defIndex ("morphSrc")]->load());
+    const double target = morphHas.load() ? (src == 1 ? mwNow : src == 2 ? atNow : 0.0) : 0.0;
+    morphSm += (target - morphSm) * 0.35;
+    if (std::abs (morphSm - target) < 1e-4) morphSm = target;
+    morphNow.store ((float) morphSm);
     for (size_t i = 0; i < d.size(); ++i)
-        d[i].set (p, raw[i]->load());
+    {
+        float v = raw[i]->load();
+        if (morphSm > 0.0 && jp::morphable (d[i])) v = jp::morphValue (d[i], v, morphB[i].load(), morphSm);
+        d[i].set (p, v);
+    }
     return p;
 }
 
@@ -74,7 +92,12 @@ void JuniperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         else if (m.isPitchWheel())
             engine->pitchBend ((m.getPitchWheelValue() - 8192) / 8192.0);
         else if (m.isControllerOfType (1))
-            engine->modWheel (m.getControllerValue() / 127.0);
+        {
+            mwNow = m.getControllerValue() / 127.0;
+            engine->modWheel (mwNow);
+        }
+        else if (m.isChannelPressure())
+            atNow = m.getChannelPressureValue() / 127.0;
         else if (m.isSustainPedalOn())
             engine->sustainPedal (true);
         else if (m.isSustainPedalOff())
@@ -116,6 +139,15 @@ void JuniperProcessor::setCurrentProgram (int index)
     for (const auto& [pid, value] : presets[(size_t) index].values)
         if (auto* rp = apvts.getParameter (pid))
             rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+    // MORPH: presetin oma B (presetin arvot + poikkeamat), muuten B tyhjäksi
+    const auto& mb = presets[(size_t) index].morphB;
+    if (mb.empty()) clearMorphB();
+    else
+    {
+        for (size_t i = 0; i < raw.size(); ++i) morphB[i].store (raw[i]->load());
+        for (const auto& [pid, value] : mb) { const int k = jp::defIndex (pid); if (k >= 0) morphB[(size_t) k].store (value); }
+        morphHas.store (true);
+    }
     programChanged.fetch_add (1);
 }
 
@@ -128,6 +160,12 @@ void JuniperProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("program", currentProgram, nullptr);
+    if (morphHas.load())   // MORPH B: tunniste=arvo;...
+    {
+        juce::String b; const auto& d = jp::defs();
+        for (size_t i = 0; i < d.size(); ++i) b << d[i].id << "=" << juce::String (morphB[i].load(), 6) << ";";
+        state.setProperty ("morphB", b, nullptr);
+    }
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -140,6 +178,15 @@ void JuniperProcessor::setStateInformation (const void* data, int sizeInBytes)
             auto tree = juce::ValueTree::fromXml (*xml);
             currentProgram = (int) tree.getProperty ("program", 0);
             apvts.replaceState (tree);
+            if (tree.hasProperty ("morphB"))
+            {
+                for (size_t i = 0; i < raw.size(); ++i) morphB[i].store (raw[i]->load());
+                for (const auto& kv : juce::StringArray::fromTokens (tree.getProperty ("morphB").toString(), ";", ""))
+                    if (const int k = jp::defIndex (kv.upToFirstOccurrenceOf ("=", false, false).toStdString()); k >= 0)
+                        morphB[(size_t) k].store (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+                morphHas.store (true);
+            }
+            else morphHas.store (false);
             programChanged.fetch_add (1);
         }
 }

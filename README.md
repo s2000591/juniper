@@ -181,6 +181,9 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **5.12.2026, v0.8.0:** **MORPH** (modpyörä / aftertouch kohti tallennettua B-tilaa, ÄÄNET-osio), sinin LEVEYS =
+  sisäinen FM (Dual Sine), delayn **DAMP**. Karsittu: sub-oktaavin valinta, LFO 1 -> cutoff ja LFO 2 -> exciter (LFO 1 =
+  vibrato ja exciter, LFO 2 = cutoff). Uudet presetit morph-padi, morph-kello, dual sine -lead. docs/PALAUTE.md kohta 17.
 - **5.12.2026, v0.7.0:** Nord Lead 3 -henkiset äänet (docs/PALAUTE.md kohta 16). DCO:ihin **sini** ja **kolmio**,
   uusi osio **FM / RENGAS** (FM: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta; ENV 1 -> FM; rengasmodulaatio),
   **LFO 1 / 2 -> exciterin taajuus** (EXCIT.). Yhdeksän **Pohjoinen:**-presettiä (kirkkaat padit, FM-kellot, pluckit),

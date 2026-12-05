@@ -22,6 +22,7 @@ struct Preset
     Demo demo;
     int demoNote;
     std::vector<std::pair<const char*, float>> values;
+    std::vector<std::pair<const char*, float>> morphB {};   // v0.8: MORPH-tilan B poikkeamat presetin arvoista (tyhjä = ei B:tä)
 };
 
 inline const std::vector<Preset>& presets()
@@ -271,8 +272,8 @@ inline const std::vector<Preset>& presets()
             { "vmode", 1 }, { "distType", 6 }, { "dist", 0.5f }, { "distMix", 0.35f }, { "volume", -1 } } },
         { "Steiner-kirkuna", dMelody, 60, {
             { "o1saw", 1 }, { "o2saw", 1 }, { "o2fine", 15 }, { "lvl2", 0.8f }, { "ftype", 6 }, { "cutoff", 600 }, { "reso", 0.8f },
-            { "drive", 0.4f }, { "envAmt", 0.55f }, { "e1d", 0.6f }, { "e1s", 0.3f }, { "l1shape", 5 }, { "l1sync", 7 },
-            { "l1retrig", 0 }, { "l1cut", 0.6f }, { "vmode", 1 }, { "dlTime", 5 }, { "dlMix", 0.2f }, { "volume", -1 } } },
+            { "drive", 0.4f }, { "envAmt", 0.55f }, { "e1d", 0.6f }, { "e1s", 0.3f }, { "l2shape", 5 }, { "l2sync", 7 },
+            { "l2retrig", 0 }, { "l2cut", 0.6f }, { "vmode", 1 }, { "dlTime", 5 }, { "dlMix", 0.2f }, { "volume", -1 } } },
         { "Särö-liidi", dMelody, 60, {
             { "o1saw", 1 }, { "o2saw", 1 }, { "o2fine", 10 }, { "lvl2", 1 }, { "cutoff", 3000 }, { "reso", 0.2f },
             { "vmode", 2 }, { "glide", 0.05f }, { "glideMode", 2 }, { "bend", 12 },
@@ -320,7 +321,7 @@ inline const std::vector<Preset>& presets()
         // ------------------------------------------------------------------ efektit
         { "Tuuli", dNote, 60, {
             { "o1saw", 0 }, { "lvl1", 0 }, { "noise", 1 }, { "ftype", 13 }, { "cutoff", 900 }, { "reso", 0.7f }, { "keyTrack", 0 },
-            { "l2shape", 0 }, { "l2rate", 0.13f }, { "l2cut", 1.6f }, { "l1shape", 5 }, { "l1rate", 1.3f }, { "l1cut", 0.4f },
+            { "l2shape", 0 }, { "l2rate", 0.13f }, { "l2cut", 1.6f }, { "l1shape", 5 }, { "l1rate", 1.3f },
             { "l1retrig", 0 }, { "e2a", 1.5f }, { "e2s", 1 }, { "e2r", 3 }, { "rvTime", 0.8f }, { "rvMix", 0.4f }, { "volume", 8 } } },
         { "Laser", dMelody, 72, {
             { "o1saw", 0 }, { "o1pulse", 1 }, { "o1pw", 0.4f }, { "penvAmt", 48 }, { "penvTime", 0.18f }, { "cutoff", 6000 },
@@ -338,7 +339,7 @@ inline const std::vector<Preset>& presets()
             { "unison", 3 }, { "detune", 0.25f }, { "chorus", 2 }, { "rvMix", 0.25f }, { "volume", 2.5f } } },
         { "S&H-robotti", dNote, 48, {
             { "o1saw", 1 }, { "o2saw", 0 }, { "o2pulse", 1 }, { "o2oct", 3 }, { "lvl2", 0.5f }, { "cutoff", 700 }, { "reso", 0.75f },
-            { "l1shape", 5 }, { "l1sync", 7 }, { "l1retrig", 0 }, { "l1cut", 2.2f }, { "e2s", 1 }, { "e2r", 0.6f },
+            { "l2shape", 5 }, { "l2sync", 7 }, { "l2retrig", 0 }, { "l2cut", 2.2f }, { "e2s", 1 }, { "e2r", 0.6f },
             { "dlTime", 5 }, { "dlFb", 0.45f }, { "dlMix", 0.3f }, { "volume", 1 } } },
         { "Nousu", dNote, 48, {
             { "o1saw", 1 }, { "o2saw", 1 }, { "o2fine", 12 }, { "lvl2", 1 }, { "noise", 0.4f }, { "penvAmt", -24 }, { "penvTime", 5 },
@@ -347,8 +348,8 @@ inline const std::vector<Preset>& presets()
             { "phAmt", 0.6f }, { "phRate", 4 }, { "rvMix", 0.3f }, { "volume", 6 } } },
         { "Kosmos-pulssi", dNote, 36, {
             { "o1saw", 1 }, { "sub", 0.6f }, { "ftype", 7 }, { "cutoff", 300 }, { "reso", 0.7f }, { "envAmt", 0.4f },
-            { "e1d", 0.12f }, { "e1s", 0 }, { "l2shape", 4 }, { "l2sync", 7 }, { "l2amp", 1 },
-            { "l1shape", 0 }, { "l1sync", 3 }, { "l1retrig", 0 }, { "l1cut", 1.5f },
+            { "e1d", 0.12f }, { "e1s", 0 }, { "l1retrig", 0 }, { "l1shape", 4 }, { "l1sync", 7 }, { "l1amp", 1 },
+            { "l2shape", 0 }, { "l2sync", 3 }, { "l2retrig", 0 }, { "l2cut", 1.5f },
             { "e2s", 1 }, { "e2r", 0.5f }, { "dlTime", 5 }, { "dlFb", 0.5f }, { "dlMix", 0.3f }, { "rvMix", 0.2f }, { "volume", 8 } } },
         // ------------------------------------------------------------------ supersahat (JP-8000-henkiset)
         { "JP-supersaha", dChords, 60, {
@@ -447,7 +448,7 @@ inline const std::vector<Preset>& presets()
             // DCO 1 ja 2 kolme oktaavia nuotin yläpuolella (2' + 12), suhde 1:1 hieman sivussa: kirkas, huojuva yläsävelsarja;
             // sub (−2 okt DCO 1:stä = oktaavi nuotin yläpuolella) antaa rungon. Soita matalalta (C2-C4).
             { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 4 }, { "o1semi", 12 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 4 }, { "o2semi", 12 }, { "o2fine", 4 },
-            { "lvl1", 0 }, { "lvl2", 1 }, { "sub", 0.45f }, { "subOct", 1 }, { "fm", 0.65f }, { "fmEnv", 0.15f }, { "noise", 0.08f },
+            { "lvl1", 0 }, { "lvl2", 1 }, { "fm", 0.65f }, { "fmEnv", 0.15f }, { "noise", 0.08f },
             { "ftype", 16 }, { "cutoff", 20000 }, { "keyTrack", 0 }, { "e1a", 0.001f }, { "e1d", 1.5f }, { "e1s", 0.3f },
             { "e2a", 0.002f }, { "e2d", 4.0f }, { "e2s", 0.5f }, { "e2r", 2.5f }, { "velAmp", 0.4f },
             { "unison", 3 }, { "detune", 0.22f }, { "spread", 1 }, { "rvMix", 0.3f }, { "rvTime", 0.8f }, { "volume", -6 } } },
@@ -480,6 +481,33 @@ inline const std::vector<Preset>& presets()
             { "e1a", 0.001f }, { "e1d", 0.25f }, { "e1s", 0.1f }, { "e1r", 0.3f },
             { "e2a", 0.001f }, { "e2d", 0.7f }, { "e2s", 0 }, { "e2r", 0.5f }, { "velAmp", 0.5f },
             { "unison", 3 }, { "detune", 0.3f }, { "spread", 1 }, { "dlTime", 5 }, { "dlFb", 0.4f }, { "dlMix", 0.2f }, { "rvMix", 0.2f }, { "volume", 1 } } },
+        // ------------------------------------------------------------------ v0.8: MORPH, sinin LEVEYS (sisäinen FM) ja delayn DAMP
+        // Morph-presetit: modpyörä liu'uttaa B-tilaan (vibrato pyörästä pois: VIBR. 0)
+        { "Pohjoinen: morph-padi", dChords, 60, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1pw", 0.15f }, { "o1pwm", 0.25f }, { "o1pwmSrc", 1 },
+            { "o2super", 1 }, { "o2oct", 3 }, { "lvl1", 0.9f }, { "lvl2", 0.55f }, { "ssDet", 0.4f }, { "noise", 0.06f },
+            { "l2rate", 0.2f }, { "l2cut", 0.3f },
+            { "ftype", 16 }, { "cutoff", 2200 }, { "reso", 0.12f }, { "keyTrack", 0.3f },
+            { "e2a", 0.4f }, { "e2d", 2.0f }, { "e2s", 0.9f }, { "e2r", 1.8f }, { "velAmp", 0.3f },
+            { "unison", 4 }, { "detune", 0.35f }, { "spread", 1 }, { "mwVib", 0 }, { "morphSrc", 1 },
+            { "dlTime", 6 }, { "dlFb", 0.45f }, { "dlDamp", 0.7f }, { "dlMix", 0.15f }, { "rvMix", 0.3f }, { "rvTime", 0.75f }, { "volume", -5 } },
+          { { "cutoff", 18000 }, { "o1pw", 0.85f }, { "noise", 0.22f }, { "ssDet", 0.6f }, { "detune", 0.5f }, { "dlDamp", 0.15f }, { "excAmt", 0.4f } } },
+        { "Pohjoinen: morph-kello", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 2 }, { "o1semi", 7 }, { "o1fine", 12 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 2 },
+            { "lvl1", 0 }, { "lvl2", 1 }, { "fm", 0.1f }, { "fmEnv", 0.4f },
+            { "ftype", 16 }, { "cutoff", 20000 }, { "e1a", 0.001f }, { "e1d", 0.9f }, { "e1s", 0 }, { "e1r", 0.9f },
+            { "e2a", 0.001f }, { "e2d", 2.5f }, { "e2s", 0 }, { "e2r", 2.0f }, { "velAmp", 0.6f },
+            { "unison", 2 }, { "detune", 0.15f }, { "spread", 0.8f }, { "mwVib", 0 }, { "morphSrc", 1 },
+            { "dlTime", 5 }, { "dlFb", 0.35f }, { "dlDamp", 0.6f }, { "dlMix", 0.15f }, { "rvMix", 0.3f }, { "rvTime", 0.7f }, { "volume", 1 } },
+          { { "fm", 0.45f }, { "fmEnv", 0.75f }, { "e1d", 2.0f }, { "o1fine", -20 }, { "e2d", 4.5f } } },
+        { "Pohjoinen: dual sine -lead", dMelody, 60, {
+            // sini, jonka LEVEYS (sisäinen FM) seuraa ENV 1:tä PWM:n kautta: kirkas alku, pyöreä häntä
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o1pw", 0.1f }, { "o1pwm", 0.8f }, { "o1pwmSrc", 2 },
+            { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 3 }, { "o2fine", 5 }, { "o2pwm", 0.5f }, { "o2pwmSrc", 2 }, { "lvl2", 0.45f },
+            { "ftype", 16 }, { "cutoff", 20000 }, { "e1a", 0.001f }, { "e1d", 0.35f }, { "e1s", 0.25f }, { "e1r", 0.3f },
+            { "e2a", 0.002f }, { "e2d", 1.0f }, { "e2s", 0.7f }, { "e2r", 0.3f },
+            { "vmode", 2 }, { "glide", 0.06f }, { "glideMode", 2 }, { "unison", 2 }, { "detune", 0.18f }, { "spread", 0.7f },
+            { "dlTime", 5 }, { "dlFb", 0.4f }, { "dlDamp", 0.55f }, { "dlMix", 0.2f }, { "rvMix", 0.15f }, { "volume", 2 } } },
     };
     return p;
 }

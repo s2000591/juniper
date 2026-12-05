@@ -345,10 +345,9 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         auto& s = section (0, "MIKSERI", cOrange);
         s.faders = { fader ("lvl1", "DCO 1", cOrange), fader ("lvl2", "DCO 2", cOrange), icon (fader ("sub", "SUB", cOrange), 4),
                      icon (fader ("noise", "KOHINA", cOrange), 5), fader ("ssDet", "S-DET", cOrange), fader ("ssMix", "S-MIX", cOrange) };
-        auto* so = buttons ("subOct", { "-1", "-2" }, 28);
         auto* al = buttons ("alias", { "ALIAS" }, 48, ChoiceButtons::Toggle);
         auto* st = buttons ("oscStart", { "VAP", "REUNA", "NOLLA" }, 40);
-        s.strip = { item (so, "SUB-OKT.", bw (so)), item (al, "LOFI", 48), item (st, "ALKUVAIHE", bw (st)) };
+        s.strip = { item (al, "LOFI", 48), item (st, "ALKUVAIHE", bw (st)) };
     }
     {
         auto& s = section (1, "SUODIN", cRed);
@@ -372,15 +371,21 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         s.faders = { fader ("voices", "ÄÄNIÄ", cYellow), fader ("unison", "UNISON", cYellow), fader ("detune", "DETUNE", cYellow),
                      fader ("spread", "LEVEYS", cYellow), fader ("analog", "ANALOG", cYellow) };
         auto* vm = buttons ("vmode", { "POLY", "MONO", "LEG" }, 36);
-        s.strip = { item (vm, "TILA", bw (vm)) };
+        // v0.8 MORPH: modpyörä tai aftertouch liu'uttaa säätimet nykyisestä tallennettuun B-tilaan
+        content.addAndMakeVisible (morphStore); content.addAndMakeVisible (morphClear);
+        morphStore.setClickingTogglesState (false);
+        morphStore.onClick = [this] { proc.storeMorphB(); morphStore.setToggleState (true, dontSendNotification); };
+        morphClear.onClick = [this] { proc.clearMorphB(); morphStore.setToggleState (false, dontSendNotification); };
+        s.strip = { item (vm, "TILA", bw (vm)), item (combo ("morphSrc"), "MORPH", 92), item (&morphStore, "", 96), item (&morphClear, "", 80) };
     }
     for (int l = 0; l < 2; ++l)
     {
         const String pre = "l" + String (l + 1);
         auto id = [&] (const char* suffix) { static std::list<std::string> keep; keep.push_back ((pre + suffix).toStdString()); return keep.back().c_str(); };
         auto& s = section (2, l == 0 ? "LFO 1" : "LFO 2", cBlue);
+        // v0.8: LFO 1 -> exciter, LFO 2 -> cutoff (kummallakin oma tehtävä)
         s.faders = { fader (id ("rate"), "NOPEUS", cBlue), fader (id ("delay"), "VIIVE", cBlue), fader (id ("pitch"), "SÄVEL", cBlue),
-                     fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue), fader (id ("exc"), "EXCIT.", cBlue) };
+                     l == 0 ? fader (id ("exc"), "EXCIT.", cBlue) : fader (id ("cut"), "CUTOFF", cBlue), fader (id ("amp"), "TASO", cBlue) };
         auto* sh = combo (id ("shape"));
         auto* sy = combo (id ("sync"));
         auto* rt = buttons (id ("retrig"), { "VAP", "NUO" }, 30);
@@ -424,7 +429,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     }
     {
         auto& s = section (3, "DELAY", cTeal);
-        s.faders = { fader ("dlFb", "FB", cTeal), fader ("dlMix", "MIX", cTeal) };
+        s.faders = { fader ("dlFb", "FB", cTeal), fader ("dlDamp", "DAMP", cTeal), fader ("dlMix", "MIX", cTeal) };
         s.strip = { item (combo ("dlTime"), "AIKA", 52), item (combo ("dlMode"), "TILA", 74) };
     }
     {
@@ -657,6 +662,7 @@ void JuniperEditor::timerCallback()
 {
     const int stamp = proc.programChanged.load();
     if (stamp != lastProgramStamp) { lastProgramStamp = stamp; syncPresetBox(); }
+    if (morphStore.getToggleState() != proc.hasMorphB()) morphStore.setToggleState (proc.hasMorphB(), dontSendNotification);
     updateEnables();
     const int l = jmin (16, proc.voicesLit.load());
     if (l != lit) { lit = l; content.repaint (kMargin + 580, 10, 240, 40); }
@@ -677,7 +683,7 @@ void JuniperEditor::setTooltips()
         tip ((p + "pulse").c_str(), "Pulssin taso. Leveys ja PWM muuttavat pulssin leveyttä.");
         tip ((p + "pwsaw").c_str(), "Tuplasaha (Alpha Junon PWM-saha): kaksi sahaa, joiden välimatka seuraa leveyttä. Leveys 0 = oktaavi ylös, "
                                     "ylös vedettynä yksi saha, jossa on pieni lovi. PWM liikuttaa sitä, ja tästä syntyy hooverin sahaava pinta.");
-        tip ((p + "pw").c_str(), "Pulssin ja tuplasahan leveys: 0 = kantti, 10 = kapea.");
+        tip ((p + "pw").c_str(), "Pulssin ja tuplasahan leveys: 0 = kantti, 10 = kapea. Sinillä sisäinen FM (Nord Lead 3:n Dual Sine -henkinen): 0 = puhdas sini, ylös vedettynä kirkkaampi, sahamainen. PWM liikuttaa myös tätä.");
         tip ((p + "pwm").c_str(), "Leveyden modulaation määrä. Lähde valitaan PWM-LÄHDE-valitsimesta.");
         tip ((p + "pwmSrc").c_str(), "PWM:n lähde: LFO 1, LFO 2, ENV 1 tai Käsi (ei modulaatiota, vain LEVEYS).");
         tip ((p + "oct").c_str(), "Oktaavi (jalkamitat kuten urkupilleissä): 16' = oktaavi alas, 8' = normaali, 4' = oktaavi ylös.");
@@ -707,8 +713,9 @@ void JuniperEditor::setTooltips()
         tip ((std::string (o) + "sine").c_str(), "Siniaalto. FM:n kantoaalto (DCO 2) ja modulaattori (DCO 1): kellot, sähköpianot, lasiset äänet.");
         tip ((std::string (o) + "tri").c_str(), "Kolmioaalto: pehmeä, vain parittomat yläsävelet. FM vaikuttaa myös DCO 2:n kolmioon.");
     }
-    tip ("l1exc", "LFO 1 -> exciterin taajuus (± oktaavia). Exciterin MÄÄRÄ pitää olla auki. Hidas LFO = kirkkaus hengittää, tahdistettu = rytminen kimallus. Globaali LFO: sama kaikille äänille.");
-    tip ("l2exc", "LFO 2 -> exciterin taajuus (± oktaavia). Exciterin MÄÄRÄ pitää olla auki.");
+    tip ("l1exc", "LFO 1 -> exciterin taajuus (± oktaavia). Exciterin MÄÄRÄ pitää olla auki. Hidas LFO = kirkkaus hengittää, tahdistettu = rytminen kimallus. Globaali: sama kaikille äänille. (LFO 2 hoitaa cutoffin.)");
+    tip ("morphSrc", "MORPH: modpyörä tai aftertouch liu'uttaa kaikki liukusäätimet nykyisistä asennoista (A) tallennettuun B-tilaan. Valinnat ja napit eivät muutu. Kuten Nord Leadin morph: yksi ele muuttaa montaa asiaa kerralla. Vibrato tulee modpyörästä myös (SÄVEL: VIBR.), vedä se nollaan, jos morph käyttää pyörää.");
+    tip ("dlDamp", "Delayn toistojen diskantin vaimennus: 0 = kirkas (20 kHz), 40 % = ennen kiinteä 7 kHz, ylhäällä tumma (1,4 kHz). Jokainen toisto tummuu lisää.");
     tip ("fm", "FM: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta (saha ja pulssit eivät muutu). DCO 1:n tason voi vetää mikserissä nollaan, modulaatio toimii silti. Viritys ratkaisee sävyn: DCO 2 kokonaisen kerrannaisen päässä (esim. DCO 1 32', DCO 2 8' +12 = 8:1) = harmoninen, kirkas kello; muu väli (esim. +7 tai +3,5 st) = epäharmoninen, metallinen. HIENO muutaman sentin sivuun = huojuva.");
     tip ("fmEnv", "ENV 1:n vaikutus FM-määrään (±). Pluck ja kello: FM 0, ENV 1 ylös ja ENV 1:lle lyhyt decay: isku on kirkas ja häntä puhdistuu.");
     tip ("ring", "Rengasmodulaatio: DCO 1 x DCO 2 mikseriin (summa- ja erotustaajuudet). Sinien kvintti tai epävireinen väli = kellomainen, metallinen.");

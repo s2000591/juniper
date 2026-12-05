@@ -115,6 +115,7 @@ private:
 
     juce::ComboBox presetBox;
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };
+    juce::TextButton morphStore { "TALLENNA B" }, morphClear { "POISTA B" };   // v0.8 MORPH
     juce::TooltipWindow tooltips { this, 600 };
     int lastProgramStamp = -1, lit = 0;
     int contentW = 1600, contentH = 660;
