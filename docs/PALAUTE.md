@@ -46,3 +46,7 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
    puolisäveltä), Staccato-stab ja Molli 9 -stab (Wasp: +3,7...+4,2 puolisäveltä, koska vanha Wasp soi ylhäällä matalalta),
    Kaukainen tähti (VCS3: -2,1 dB, +3,5 puolisäveltä), Pimeä drone (VCS3: diskantti -3,2 dB). Presettejä ei säädetty
    takaisin vanhoiksi: käyttäjän arvioitavana, kumpi kuulostaa paremmalta.
+
+## 5.12.2026 (ideat)
+
+14. **Exciter modulaatiokohteeksi** (käyttäjä 5.12.). Idea, ei vielä toteutettu.
