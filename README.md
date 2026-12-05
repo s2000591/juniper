@@ -27,7 +27,7 @@ Jokaisen valikon vieressä on ◀ ▶ (edellinen / seuraava). LUONNE himmenee su
 | Sävel | Glide (Pois / Aina / Legato), Pitch-env (määrä ±48 st, aika, kohde), Bend-alue, Modpyörä → vibrato | |
 | LFO 1 ja 2 | Muoto (sini, kolmio, sahat, kantti, S&H), Nopeus tai tahti, Viive (Junon LFO delay), Vaihe (vapaa / nuotti), → sävel, → cutoff, → taso | Vapaa = yksi yhteinen LFO kaikille äänille, Nuotti = jokaisella äänellä oma, joka alkaa nuotin alussa |
 | HPF | 0–3 | Junon kytkin: 0 = bassokorostus, 1 = ohi, 2 ja 3 ohentavat |
-| Suodin | Tyyppi, Cutoff, Reso, Drive, Env (±), Seuranta, Velocity, Luonne | Tyypit: IR3109 (Juno), Moog, SEM, MS-20 (Korg35), MS-20 (OTA), Polivoks, Wasp, Steiner-Parker, VCS3, Z-plane, Serge VCFQ, Kumiankka (303), Villapaita, Katkarapu LP/BP/HP, Avaruusradio, Muovi 12 dB / 24 dB / Moog (2002). **Luonne** = SEM:n LP-lovi-HP, Z-planen morph, Villapaidan acid, Avaruusradion mutina. Avaruusradiossa cutoff valitsee vokaalin ja Drive heikentää kuuluvuutta. **Muovi (2002)** on tahallisesti 2000-luvun alun SynthEdit- ja freeware-aikakauden digitaalinen suodin vertailukohdaksi: biquad suorassa muodossa tai musicdsp-Moog, kertoimet 32 näytteen välein (porrastuu moduloidessa), ei saturaatiota, kova leikkaus |
+| Suodin | Tyyppi, Cutoff, Reso, Drive, Env (±), Seuranta, Velocity, Luonne | Tyypit: IR3109 (Juno), Moog, SEM, MS-20 (Korg35), MS-20 (OTA), MRG LPF/a, Polivoks, Wasp, Steiner-Parker, VCS3, Z-plane, Serge VCFQ, Kumiankka (303), Villapaita, Katkarapu LP/BP/HP, Avaruusradio, Muovi 12 dB / 24 dB / Moog (2002). **Luonne** = SEM:n LP-lovi-HP, Z-planen morph, Villapaidan acid, Avaruusradion mutina. Avaruusradiossa cutoff valitsee vokaalin ja Drive heikentää kuuluvuutta. **Muovi (2002)** on tahallisesti 2000-luvun alun SynthEdit- ja freeware-aikakauden digitaalinen suodin vertailukohdaksi: biquad suorassa muodossa tai musicdsp-Moog, kertoimet 32 näytteen välein (porrastuu moduloidessa), ei saturaatiota, kova leikkaus |
 | ENV 1 | ADSR | Suotimelle ja PWM:lle |
 | ENV 2 / VCA | ADSR, Velocity | |
 | Äänet | Tila (Poly / Mono / Legato), Ääniä 1–16, Unison 1–7, Detune, Leveys, Analog | Varastetut äänet häivytetään 4 ms:ssä (ei naksausta). Sustain-pedaali toimii. **Stereo-unison** (Nord Lead 3:n hengessä): kopioiden paikka stereokuvassa ei seuraa viritystä, vaan ±-parit vuorottelevat puolia, joten kumpaankin kanavaan tulee sekä alas että ylös viritettyjä kopioita. DCO 2 on DCO 1:n peilikuva, jokaisella äänipaikalla on oma pieni detune-poikkeama, ja kopiot alkavat satunnaisesta vaiheesta. Monosumma ei muutu |
@@ -181,6 +181,10 @@ build/match näyte.wav --notes 57,61,64 --gate 0.3 --secs 4 --seed "Init" \
 
 ## Muutokset
 
+- **5.12.2026, v0.6.2:** uusi suodintyyppi **MRG LPF/a** (MRG Synthesizersin AS3320-suodin, "18 dB + 6 dB"; kirjasto
+  600dde8), mitattu demovideon äänestä. Resonanssi ohentaa bassoa (ei kompensaatiota), DRIVE on moduulin GAIN: se
+  kyllästyy nopeasti, lukitsee tason ja tuo basson takaisin. Neljännen navan etäisyys on arvio (ei mitattavissa
+  äänitteestä). Uusi preset **MRG-happo**. Mittaus: kirjaston `docs/mrg-lpfa.md`.
 - **4.12.2026, v0.6.1:** **MS-20-suodin uusiksi** oikean laitteen äänitteestä mitattuna (kirjasto 46087ac). Vanha malli
   kadotti resonanssin kokonaan normaalilla tasolla. Nyt kaksi tyyppiä: **MS-20 (Korg35)** (vanhempi: pehmeä, kohisee
   ANALOG-säätimen mukaan) ja **MS-20 (OTA)** (uudempi: resonanssi kovempi, rosoinen purske matalilla harmonisilla).

@@ -416,6 +416,11 @@ inline const std::vector<Preset>& presets()
             { "e2a", 0.004f }, { "e2s", 1 }, { "e2r", 0.25f },
             { "vmode", 2 }, { "unison", 3 }, { "detune", 0.11f }, { "spread", 0.21f },
             { "chorus", 3 }, { "rvMix", 0.17f }, { "rvTime", 0.4f }, { "volume", 2.5f } } },
+        // v0.6.2: MRG LPF/a (ftype 20). Resonanssi ohentaa bassoa, DRIVE tuo sen takaisin
+        { "MRG-happo", dBass, 36, {
+            { "o1saw", 1 }, { "ftype", 20 }, { "cutoff", 260 }, { "reso", 0.82f }, { "drive", 0.55f }, { "envAmt", 0.6f },
+            { "e1d", 0.22f }, { "e1s", 0 }, { "e2s", 1 }, { "e2r", 0.05f }, { "vmode", 2 }, { "glide", 0.04f }, { "glideMode", 2 },
+            { "volume", 0 } } },
     };
     return p;
 }

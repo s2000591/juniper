@@ -36,3 +36,8 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
 9. **Kolme kappaletta (newstuff-repo) hajosi kohinaksi FM > 0,5:llä:** korjattu kirjastossa (b0eb54a), newstuff v0.3.1.
 10. **Exciter-efekti** (käyttäjä 4.12.). **Tehty v0.6.0.**
 11. **Moduulien sijoittelun logiikka** (käyttäjä 4.12.). **Tehty v0.6.0:** neljä riviä signaalin kulun mukaan.
+12. **MRG LPF/a suotimeksi** (käyttäjä 5.12., liitti demovideon äänen). **Tehty v0.6.2:** uusi tyyppi MRG LPF/a (ftype 20,
+   kirjasto 600dde8) ja preset MRG-happo. Mitattu äänitteestä: ei bassokompensaatiota (päästökaista noin −13 dB demon
+   resonanssilla), kova GAIN lukitsee tason ja tuo basson takaisin, kyllästys epäsymmetrinen. Ei mitattavissa: neljännen
+   navan etäisyys (arvio: oktaavi). Tasokerroin 1,27 (reso 0,3:lla sama taso kuin IR3109). Ei kuunneltu: käyttäjän
+   arvioitavana, erityisesti DRIVEn alue ja resonanssin käyrä. Mittaus: kirjaston docs/mrg-lpfa.md.
