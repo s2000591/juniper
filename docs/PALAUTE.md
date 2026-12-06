@@ -82,3 +82,10 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
       (tremolo LFO 1:een); Tuuli menetti nopean S&H-cutoff-liikkeen (0,4 okt), hidas pyyhkäisy jää; Hoover tumma ja
       Pimeä drone: sub nousee oktaavin; kähisevä kello: sub pois.
     - Uudet presetit: morph-padi, morph-kello (pyörä), dual sine -lead.
+
+## 6.12.2026 (ideat)
+
+18. **Paniikkinappi** (käyttäjä 6.12.): nappi, joka sammuttaa heti kaikki äänet (jumiin jääneet nuotit, pitkät hännät).
+    Tehdään seuraavan kerran, kun Juniperiin tehdään muutoksia. Ei toteutettu vielä. Huomioita toteutukseen:
+    kaikki äänet pois ilman naksahdusta (lyhyt häivytys), myös delayn ja kaiun hännät tyhjiksi; mahtuu olemassa olevaan
+    osioon (kohta 17: ei uusia osioita).
