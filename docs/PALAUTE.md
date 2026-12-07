@@ -89,3 +89,11 @@ Käyttäjän kommentti: Juniper kuulostaa hyvältä, Muovi-suotimet ovat "hienoj
     Tehdään seuraavan kerran, kun Juniperiin tehdään muutoksia. Ei toteutettu vielä. Huomioita toteutukseen:
     kaikki äänet pois ilman naksahdusta (lyhyt häivytys), myös delayn ja kaiun hännät tyhjiksi; mahtuu olemassa olevaan
     osioon (kohta 17: ei uusia osioita).
+
+## 7.12.2026 (ideat)
+
+19. **Parametrien hienosäätö** (käyttäjä 7.12.: "parametrien hienosäätö esim shift pohjassa?"). Ei toteutettu vielä.
+    Huomioita toteutukseen: Shift pohjassa vedettäessä säädin liikkuu esim. 1/10 normaalista (JUCE: Slider ottaa
+    hienosäädön käyttöön `setVelocityBasedMode`n tai oman `mouseDrag`-skaalauksen kautta; JUCE:n oma Shift-vedon
+    velocity-tila ei sellaisenaan anna tasaista hienojakoa). Sama myös hiiren rullalle. Ei vie tilaa (kohta 17).
+    Mahdollisesti myös muihin syntikoihin (Vinegar / Happo, Pum).
