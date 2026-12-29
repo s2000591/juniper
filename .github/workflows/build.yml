@@ -26,9 +26,11 @@ jobs:
         shell: pwsh
         run: |
           $shot = "build/UiShot_artefacts/Release/UiShot.exe"
-          & $shot Juniper-yleis.png 107
+          & $shot Juniper-yleis.png 108
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & $shot Juniper-paneeli.png 107 full
+          & $shot Juniper-dco.png 108 tone
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $shot Juniper-paneeli.png 108 full
       - uses: actions/upload-artifact@v4
         with:
           name: Juniper-UI

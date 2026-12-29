@@ -8,13 +8,13 @@ namespace
 // Juno-60:n raitavärit ja paneeli
 const Colour panelTop (0xff232326), panelBot (0xff1a1a1c), headerBg (0xff111113), slotC (0xff070708),
              ink (0xffeae6dc), dim (0xff8f8b83), tick (0xff66635e), cream (0xffdcd6c8), creamDark (0xffaea898),
-             ledOn (0xffff3b26), ledOff (0xff40130d), lcdBg (0xff120605), lcdInk (0xffff5a36);
+             ledOn (0xffff3b26), ledOff (0xff40130d), lcdBg (0xff071918), lcdInk (0xff8ef5ce);
 const Colour capTop (0xff4c4b50), capBot (0xff2b2a2e);   // liukusäätimen nuppi: grafiitti (taustaan sopiva)
 const Colour cRed (0xffd2462f), cOrange (0xffe8842e), cYellow (0xffe7c23c), cBlue (0xff3f7fca), cTeal (0xff3aa39a);
 
 constexpr int kCol = 44;        // liukusäätimen sarakkeen leveys
 constexpr int kPad = 10, kGap = 8, kMargin = 12;
-constexpr int kHeader = 78, kRowH = 232, kBarH = 22, kStripH = 48, kLabelH = 18;
+constexpr int kHeader = 166, kRowH = 204, kBarH = 22, kStripH = 48, kLabelH = 18;
 constexpr int kStep = 13;        // valikon ◀ ▶ -kolmion leveys
 
 Font uiFont (float size, bool bold = true) { return Font (FontOptions (size, bold ? Font::bold : Font::plain)); }
@@ -33,6 +33,7 @@ JuniperLook::JuniperLook()
     setColour (ComboBox::textColourId, lcdInk);
     setColour (ComboBox::arrowColourId, lcdInk);
     setColour (TextButton::buttonColourId, cream);
+    setColour (TextButton::textColourOnId, Colour (0xff141517));
     setColour (TextButton::textColourOffId, Colour (0xff1a1a1a));
     setColour (BubbleComponent::backgroundColourId, Colour (0xf0101012));
     setColour (BubbleComponent::outlineColourId, cOrange);
@@ -41,6 +42,16 @@ JuniperLook::JuniperLook()
 
 void JuniperLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider& s)
 {
+    if (s.isHorizontal())
+    {
+        const float cy = y + h * 0.5f;
+        g.setColour (slotC); g.fillRoundedRectangle ((float) x, cy - 4, (float) w, 8, 3);
+        g.setColour (cOrange); g.fillRect ((float) x, cy - 1, pos - x, 2.0f);
+        g.setColour (cTeal); g.fillRect (pos, cy - 1, x + w - pos, 2.0f);
+        g.setColour (cream); g.fillRoundedRectangle (pos - 6, cy - 10, 12, 20, 2);
+        g.setColour (slotC); g.fillRect (pos - 1, cy - 8, 2.0f, 16.0f);
+        return;
+    }
     const float alpha = s.isEnabled() ? 1.0f : 0.35f;
     const float cx = x + w * 0.5f + 3.0f;
     const float top = (float) y, bot = (float) (y + h);
@@ -78,7 +89,7 @@ void JuniperLook::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, 
     const auto r = Rectangle<int> (w, h).toFloat().reduced (0.5f);
     g.setColour (lcdBg);
     g.fillRoundedRectangle (r, 3.0f);
-    g.setColour (Colour (0xff3b2420));
+    g.setColour (Colour (0xff284740));
     g.drawRoundedRectangle (r, 3.0f, 1.0f);
     // nuoli
     Path p;
@@ -97,7 +108,7 @@ void JuniperLook::positionComboBoxText (ComboBox& box, Label& l)
 
 Font JuniperLook::getComboBoxFont (ComboBox& box)
 {
-    return Font (FontOptions (Font::getDefaultMonospacedFontName(), jmin (13.0f, box.getHeight() * 0.62f), Font::bold));
+    return Font (FontOptions (Font::getDefaultMonospacedFontName(), jmin (box.getHeight() >= 30 ? 18.0f : 13.0f, box.getHeight() * 0.62f), Font::bold));
 }
 
 Font JuniperLook::getPopupMenuFont()
@@ -110,17 +121,23 @@ void JuniperLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, b
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
     g.setColour (Colours::black.withAlpha (0.5f));
     g.fillRoundedRectangle (r.translated (0, 1.5f), 2.0f);
-    g.setGradientFill (ColourGradient ((down ? creamDark : over ? cream.brighter (0.1f) : cream), 0, r.getY(),
-                                       creamDark, 0, r.getBottom(), false));
+    const Colour base = b.getToggleState() ? b.findColour (TextButton::buttonOnColourId) : cream;
+    g.setGradientFill (ColourGradient (down ? base.darker() : over ? base.brighter (0.15f) : base,
+                                       0, r.getY(), base.darker (0.28f), 0, r.getBottom(), false));
     g.fillRoundedRectangle (r, 2.0f);
 }
 
 // ---------------------------------------------------------------------------
 ChoiceButtons::ChoiceButtons (RangedAudioParameter& p, StringArray l, Mode m)
-    : param (p), labels (std::move (l)), mode (m),
-      att (p, [this] (float v) { value = roundToInt (v); repaint(); }, nullptr)
+    : labels (std::move (l)), mode (m)
 {
-    att.sendInitialUpdate();
+    bind (p);
+}
+
+void ChoiceButtons::bind (RangedAudioParameter& p)
+{
+    att = std::make_unique<ParameterAttachment> (p, [this] (float v) { value = roundToInt (v); repaint(); }, nullptr);
+    att->sendInitialUpdate();
 }
 
 int ChoiceButtons::preferredWidth() const
@@ -175,7 +192,7 @@ void ChoiceButtons::mouseDown (const MouseEvent& e)
             int v = i;
             if (mode == Toggle) v = value != 0 ? 0 : 1;
             else if (mode == Bits) v = value ^ (1 << i);
-            att.setValueAsCompleteGesture ((float) v);
+            att->setValueAsCompleteGesture ((float) v);
             return;
         }
 }
@@ -253,6 +270,7 @@ JuniperEditor::Fader* JuniperEditor::fader (const char* pid, const char* label, 
     if (auto* prm = proc.apvts.getParameter (pid))
         f->slider.setDoubleClickReturnValue (true, prm->convertFrom0to1 (prm->getDefaultValue()));
     content.addAndMakeVisible (f->slider);
+    f->slider.setComponentID (pid);
     byId[pid] = &f->slider;
     faders.push_back (std::move (f));
     return faders.back().get();
@@ -265,6 +283,7 @@ ComboBox* JuniperEditor::combo (const char* pid, int)
         c->addItemList (prm->choices, 1);
     comboAtts.push_back (std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, pid, *c));
     content.addAndMakeVisible (*c);
+    c->setComponentID (pid);
     byId[pid] = c.get();
     Stepper* st[2];
     for (int i = 0; i < 2; ++i)
@@ -286,6 +305,7 @@ ChoiceButtons* JuniperEditor::buttons (const char* pid, StringArray labels, int 
     auto b = std::make_unique<ChoiceButtons> (*proc.apvts.getParameter (pid), std::move (labels), m);
     b->buttonWidth = bw;
     content.addAndMakeVisible (*b);
+    b->setComponentID (pid);
     byId[pid] = b.get();
     buttonGroups.push_back (std::move (b));
     return buttonGroups.back().get();
@@ -378,7 +398,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         morphStore.setClickingTogglesState (false);
         morphStore.onClick = [this] { proc.storeMorphB(); morphStore.setToggleState (true, dontSendNotification); };
         morphClear.onClick = [this] { proc.clearMorphB(); morphStore.setToggleState (false, dontSendNotification); };
-        s.strip = { item (vm, "TILA", bw (vm)), item (combo ("morphSrc"), "MORPH", 92), item (&morphStore, "", 96), item (&morphClear, "", 80) };
+        s.strip = { item (vm, "TILA", bw (vm)), item (combo ("morphSrc"), "MORPH A + FX", 92), item (&morphStore, "", 96), item (&morphClear, "", 80) };
     }
     for (int l = 0; l < 2; ++l)
     {
@@ -463,12 +483,52 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     content.addAndMakeVisible (prevPreset);
     content.addAndMakeVisible (nextPreset);
 
-    content.addAndMakeVisible (page);
-    page.onClick = [this] { showPage (! overview); };
+    const char* names[] = { "SOITTO", "OSKILLAATTORIT", "LIIKE", "KOKO PANEELI" };
+    for (int i = 0; i < 4; ++i)
+    {
+        pages[i].setButtonText (names[i]);
+        pages[i].setColour (TextButton::buttonOnColourId, cOrange);
+        pages[i].onClick = [this, i] { view = i; showPage (i != 3); };
+        content.addAndMakeVisible (pages[i]);
+    }
+    layerA.setColour (TextButton::buttonOnColourId, cOrange);
+    layerB.setColour (TextButton::buttonOnColourId, cTeal);
+    duo.setColour (TextButton::buttonOnColourId, cYellow);
+    layerA.setToggleState (true, dontSendNotification);
+    layerA.onClick = [this] { selectLayer (false); };
+    layerB.onClick = [this] { selectLayer (true); };
+    layerA.setTooltip (jp::u8 ("Muokkaa kerrosta A. A + B kytkee toisen kerroksen soimaan."));
+    layerB.setTooltip (jp::u8 ("Muokkaa kerrosta B. Valinta ei muuta kuuluvaa miksausta."));
+    duo.setClickingTogglesState (true);
+    duo.setTooltip (jp::u8 ("Soita molemmat kerrokset. Pois päältä vain A soi. Paina koskettimia uudelleen kytkemisen jälkeen."));
+    duoLink = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "layerOn", duo);
+    mix.setSliderStyle (Slider::LinearHorizontal);
+    mix.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    mixLink = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "balance", mix);
+    mix.setDoubleClickReturnValue (true, 0.5);
+    mix.setTooltip (jp::u8 ("A vasemmalla, B oikealla. Kaksoisnapsautus palauttaa keskelle."));
+    content.addAndMakeVisible (layerA); content.addAndMakeVisible (layerB);
+    content.addAndMakeVisible (duo); content.addAndMakeVisible (mix);
+    for (int i = 0; i < proc.getNumPrograms(); ++i)
+        if (jp::presets()[(size_t) i].second.empty()) tone.addItem (proc.getProgramName (i), i + 1);
+    tone.setTextWhenNothingSelected (jp::u8 ("Lataa sointi A:han..."));
+    tone.setColour (ComboBox::textColourId, lcdInk);
+    tone.setTooltip (jp::u8 ("Korvaa valitun kerroksen sointi. Efektit, arpeggiaattori ja toinen kerros säilyvät."));
+    tone.onChange = [this]
+    {
+        if (tone.getSelectedId() <= 0) return;
+        proc.loadTone (tone.getSelectedId() - 1, editingB);
+        tone.setSelectedId (0, dontSendNotification);
+    };
+    content.addAndMakeVisible (tone);
     setTooltips();
     layoutContent();
     for (const auto& d : jp::defs())
+    {
         displayed.emplace_back (proc.apvts.getRawParameterValue (d.id), 0.0f);
+        if (jp::perLayer (d.id))
+            displayed.emplace_back (proc.apvts.getRawParameterValue (String ("B_") + d.id), 0.0f);
+    }
     displayed.emplace_back (&proc.morphNow, 0.0f);
     showPage (true);
     syncPresetBox();
@@ -547,11 +607,14 @@ void JuniperEditor::layoutContent()
             }
         }
     }
-    // otsikkoalue: presetti-LCD oikealla
-    page.setBounds (contentW - kMargin - 560, 20, 162, 30);
-    presetBox.setBounds (contentW - kMargin - 380, 20, 300, 30);
-    prevPreset.setBounds (contentW - kMargin - 72, 20, 34, 30);
-    nextPreset.setBounds (contentW - kMargin - 34, 20, 34, 30);
+    presetBox.setBounds (239, 24, 308, 32);
+    prevPreset.setBounds (554, 25, 30, 30);
+    nextPreset.setBounds (589, 25, 30, 30);
+    for (int i = 0; i < 4; ++i) pages[i].setBounds (kMargin + i * 145, 110, 137, 32);
+    tone.setBounds (contentW - 325, 110, 310, 32);
+    const int x = contentW - 389;
+    layerA.setBounds (x, 38, 45, 37); layerB.setBounds (x + 50, 38, 45, 37);
+    duo.setBounds (x + 108, 38, 72, 37); mix.setBounds (x + 190, 39, 183, 34);
 }
 
 namespace
@@ -569,7 +632,19 @@ const Group groups[] = {
     { "03   Stereo", cYellow, { "unison","detune","spread","analog" }, { "Unison","Epävire","Leveys","Analogisuus" } },
     { "04   Suodin", cOrange, { "cutoff","reso","envAmt","drive" }, { "Taajuus","Resonanssi","ENV 1","Drive" } },
     { "05   Voimakkuus", cTeal, { "e2a","e2d","e2s","e2r" }, { "Nousu","Lasku","Pito","Vapautus" } },
-    { "06   Tila ja lähtö", cBlue, { "excAmt","dlMix","rvMix","volume" }, { "Exciter","Viive","Kaiku","Taso" } }
+    { "06   Tila ja lähtö", cBlue, { "excAmt","dlMix","rvMix","volume" }, { "Exciter","Viive","Kaiku","Taso" } },
+    { "DCO 1", cRed, { "o1saw","o1pulse","o1pwsaw","lvl1" }, { "Saha","Pulssi","PWM-saha","Taso" } },
+    { "Muoto 1", cOrange, { "o1sine","o1tri","o1pw","o1pwm" }, { "Sini","Kolmio","Leveys","PWM" } },
+    { "Vire 1 + 2", cYellow, { "o1semi","o1fine","o2semi","o2fine" }, { "Vire 1","Hieno 1","Vire 2","Hieno 2" } },
+    { "DCO 2", cRed, { "o2saw","o2pulse","o2pwsaw","lvl2" }, { "Saha","Pulssi","PWM-saha","Taso" } },
+    { "Muoto 2", cOrange, { "o2sine","o2tri","o2pw","o2pwm" }, { "Sini","Kolmio","Leveys","PWM" } },
+    { "Modulaatio", cTeal, { "fm","fmEnv","ring","shine" }, { "FM","ENV 1 → FM","Rengas","Loiste" } },
+    { "Suodin  /  ENV 1", cOrange, { "e1a","e1d","e1s","e1r" }, { "Nousu","Lasku","Pito","Vapautus" } },
+    { "LFO 1", cBlue, { "l1rate","l1delay","l1pitch","l1amp" }, { "Nopeus","Viive","Sävel","Taso" } },
+    { "Kosketus", cYellow, { "velAmp","velCut","mwVib","bend" }, { "Taso","Suodin","Vibrato","Taivutus" } },
+    { "Taso  /  ENV 2", cTeal, { "e2a","e2d","e2s","e2r" }, { "Nousu","Lasku","Pito","Vapautus" } },
+    { "LFO 2", cBlue, { "l2rate","l2delay","l2cut","l2amp" }, { "Nopeus","Viive","Suodin","Taso" } },
+    { "Sävel", cRed, { "glide","penvAmt","penvTime","detune" }, { "Liuku","P-ENV","P-aika","Epävire" } }
 };
 
 Rectangle<int> groupArea (int i, int w, int h)
@@ -580,9 +655,132 @@ Rectangle<int> groupArea (int i, int w, int h)
 }
 }
 
+String JuniperEditor::keyFor (const String& id) const
+{
+    return editingB && jp::perLayer (id.toRawUTF8()) ? "B_" + id : id;
+}
+
+void JuniperEditor::selectLayer (bool second)
+{
+    if (editingB == second) return;
+    editingB = second;
+    layerA.setToggleState (! second, dontSendNotification);
+    layerB.setToggleState (second, dontSendNotification);
+    tone.setTextWhenNothingSelected (second ? "Lataa sointi B:hen..." : "Lataa sointi A:han...");
+    // Pidä itse komponentit ja niiden sijainnit. Vaihda vain sidokset.
+    for (auto& f : faders)
+    {
+        const auto id = f->slider.getComponentID();
+        if (! jp::perLayer (id.toRawUTF8())) continue;
+        f->att.reset();
+        f->att = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, keyFor (id), f->slider);
+    }
+    for (size_t i = 0; i < combos.size(); ++i)
+    {
+        const auto id = combos[i]->getComponentID();
+        if (! jp::perLayer (id.toRawUTF8())) continue;
+        comboAtts[i].reset();
+        comboAtts[i] = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, keyFor (id), *combos[i]);
+    }
+    for (auto& group : buttonGroups)
+    {
+        const auto id = group->getComponentID();
+        if (jp::perLayer (id.toRawUTF8())) group->bind (*proc.apvts.getParameter (keyFor (id)));
+    }
+    updateEnables();
+    content.repaint();
+}
+
+void JuniperEditor::drawConsole (Graphics& g)
+{
+    g.setGradientFill (ColourGradient (Colour (0xff353639), 0, 0, headerBg, 0, 157, false));
+    g.fillRect (0, 0, contentW, kHeader - 8);
+    g.setColour (cream);
+    g.setFont (Font (FontOptions (40.0f, Font::bold | Font::italic)));
+    g.drawText ("JUNIPER", 18, 19, 201, 46, Justification::centredLeft);
+    g.setColour (creamDark);
+    g.setFont (uiFont (13));
+    g.drawText ("DUAL  POLY   /   " JP_VERSION, 22, 65, 191, 20, Justification::centredLeft);
+    const Colour stripes[] = { cRed, cOrange, cYellow, cBlue };
+    for (int i = 0; i < 4; ++i)
+    {
+        g.setColour (stripes[i]);
+        g.fillRect (0, kHeader - 15 + i * 2, contentW, 2);
+    }
+    const int right = contentW - 389;
+    const bool enabled = proc.apvts.getRawParameterValue ("layerOn")->load() > 0.5f;
+    const int amount = roundToInt (100 * proc.apvts.getRawParameterValue ("balance")->load());
+    g.setColour (slotC);
+    g.fillRoundedRectangle (222, 10, (float) right - 243, 86, 7);
+    g.setColour (lcdBg);
+    g.fillRoundedRectangle (226, 14, (float) right - 251, 78, 4);
+    g.setColour (lcdInk);
+    g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 16, Font::bold)));
+    const String state = enabled ? "A " + String (100 - amount) + "%    B " + String (amount) + "%" : "A 100%    B OFF";
+    g.drawText (String (editingB ? "EDIT B" : "EDIT A") + "    /    " + state, 246, 60, 385, 22, Justification::centredLeft);
+    // Molemmat VCA-verhot samalla aika-asteikolla, pidon leveys on vakio.
+    const float start = 685, span = (float) right - 731;
+    auto read = [this] (bool second, const char* suffix)
+    {
+        return proc.apvts.getRawParameterValue (String (second ? "B_e2" : "e2") + suffix)->load();
+    };
+    float length = 0.01f;
+    for (bool second : { false, true })
+        if (! second || enabled || editingB)
+            length = jmax (length, read (second, "a") + read (second, "d") + read (second, "r"));
+    for (int i = 0; i <= 8; ++i)
+    {
+        g.setColour (lcdInk.withAlpha (0.12f));
+        g.drawVerticalLine (roundToInt (start + span * i / 8), 23, 83);
+    }
+    for (bool second : { false, true })
+    {
+        if (second && ! enabled && ! editingB) continue;
+        const float k = span * 0.78f / length;
+        const float peak = start + k * read (second, "a");
+        const float sustain = peak + k * read (second, "d");
+        const float release = sustain + span * 0.22f;
+        const float height = 82 - 56 * read (second, "s");
+        Path curve;
+        curve.startNewSubPath (start, 82);
+        curve.quadraticTo (start + 0.35f * (peak - start), 26, peak, 26);
+        curve.quadraticTo (peak + 0.18f * (sustain - peak), height, sustain, height);
+        curve.lineTo (release, height);
+        curve.quadraticTo (release + k * read (second, "r") * 0.2f, 82, release + k * read (second, "r"), 82);
+        g.setColour (second ? lcdInk : cOrange.brighter (0.25f));
+        g.drawText (second ? "B" : "A", 647, second ? 57 : 23, 25, 21, Justification::centred);
+        g.strokePath (curve, PathStrokeType (editingB == second ? 2.6f : 1.4f));
+    }
+    g.setColour (cream);
+    g.setFont (uiFont (14));
+    g.drawText ("MUOKKAA", right, 14, 95, 19, Justification::centred);
+    g.drawText ("DUO", right + 108, 14, 72, 19, Justification::centred);
+    g.drawText ("A             MIX             B", right + 190, 14, 183, 19, Justification::centred);
+    g.setColour (editingB && ! enabled ? cOrange : creamDark);
+    g.drawText (jp::u8 (editingB && ! enabled ? "B on mykkä. Kytke A + B soittaaksesi." : "Lataa sointi vain valittuun kerrokseen"),
+                right, 80, 374, 24, Justification::centredRight);
+    g.setColour (creamDark);
+    g.setColour (lcdBg);
+    g.fillRoundedRectangle (603, 106, 380, 40, 4);
+    for (bool second : { false, true })
+    {
+        const int id = second ? proc.toneB.load() : proc.toneA.load();
+        const auto label = proc.getProgramName (id).fromFirstOccurrenceOf (": ", false, false);
+        g.setColour (second ? lcdInk.withAlpha (enabled ? 1.0f : 0.4f) : cOrange.brighter (0.25f));
+        g.drawFittedText (String (second ? "B   " : "A   ") + label,
+                          614 + (second ? 188 : 0), 112, 174, 28, Justification::centredLeft, 1);
+    }
+    for (int i = 0; i < 32; ++i)
+    {
+        g.setColour (i < lit ? ledOn : ledOff);
+        g.fillRoundedRectangle ((float) (995 + 4*(i % 16)), i < 16 ? 116.0f : 129.0f, 3, 9, 1);
+    }
+}
+
 void JuniperEditor::showPage (bool simple)
 {
     overview = simple;
+    for (int i = 0; i < 4; ++i) pages[i].setToggleState (i == view, dontSendNotification);
     for (auto& row : rows)
         for (auto& s : row)
         {
@@ -596,19 +794,32 @@ void JuniperEditor::showPage (bool simple)
         const auto area = groupArea (i, contentW, contentH);
         for (int j = 0; j < 4; ++j)
         {
-            auto* slider = byId.at (groups[i].ids[j]);
+            auto* slider = byId.at (groups[view * 6 + i].ids[j]);
             slider->setBounds (area.getX() + (2*j+1) * area.getWidth() / 8 - 30,
                                area.getY() + 143, 60, area.getHeight() - 208);
             slider->setVisible (true);
         }
     }
-    page.setButtonText (simple ? "KOKO PANEELI" : jp::u8 ("YLEISNÄKYMÄ"));
+    if (view == 1)
+        for (int o = 0; o < 2; ++o)
+        {
+            const auto area = groupArea (3 * o, contentW, contentH);
+            const String prefix = o == 0 ? "o1" : "o2";
+            int x = area.getRight() - 166;
+            for (const char* id : { "super", "alpha" })
+            {
+                auto* button = byId.at (prefix + id);
+                button->setBounds (x, area.getY() + 8, 70, 32);
+                button->setVisible (true);
+                x += 76;
+            }
+        }
     content.repaint();
 }
 
 void JuniperEditor::paintOverview (Graphics& g)
 {
-    auto val = [this] (String id) { return proc.apvts.getRawParameterValue (id)->load(); };
+    auto val = [this] (String id) { return proc.apvts.getRawParameterValue (keyFor (id))->load(); };
     auto wave = [&] (String prefix)
     {
         StringArray names;
@@ -628,28 +839,54 @@ void JuniperEditor::paintOverview (Graphics& g)
     if (val ("dlMix")) effects.add ("Viive");
     if (val ("rvMix")) effects.add ("Kaiku");
     const bool fm = (val ("fm") || val ("fmEnv")) && (val ("o2sine") || val ("o2tri")) && val ("lvl2");
+    const auto valueText = [this] (const char* id) { return proc.apvts.getParameter (keyFor (id))->getCurrentValueAsText(); };
+    String osc1 = wave ("o1"), osc2 = wave ("o2");
+    if (! val ("lvl1") && ! val ("ring"))
+        osc1 = fm ? osc1 + " (FM)" : val ("sync") ? String ("sync") : String ("off");
+    if (! val ("lvl2") && ! val ("ring")) osc2 = "off";
     const String info[] = {
-        "1  " + wave ("o1") + "    /    2  " + wave ("o2"),
+        "1  " + osc1 + "    /    2  " + osc2,
         (fm ? jp::u8 ("DCO 1 → DCO 2") : String ("FM pois")) + (val ("shine") ? jp::u8 ("    ·    ENV 1 → Loiste") : String()),
         String (roundToInt (val ("unison"))) + jp::u8 (" × unison    ·    ") + String (roundToInt (val ("voices"))) + jp::u8 (" äänen raja"),
-        proc.apvts.getParameter ("ftype")->getCurrentValueAsText(),
+        valueText ("ftype"),
         jp::u8 ("ENV 2 → VCA    ·    Morph ") + String (roundToInt (100 * proc.morphNow.load())) + " %",
-        effects.isEmpty() ? String ("Kuiva") : effects.joinIntoString (jp::u8 ("  ·  "))
+        effects.isEmpty() ? String ("Kuiva") : effects.joinIntoString (jp::u8 ("  ·  ")),
+        osc1, "PWM  /  " + valueText ("o1pwmSrc"),
+        "DCO 1   " + valueText ("o1oct") + "        DCO 2   " + valueText ("o2oct"),
+        osc2, "PWM  /  " + valueText ("o2pwmSrc"),
+        fm ? jp::u8 ("DCO 1 → DCO 2") : jp::u8 ("FM pois  /  kantoaalto sini tai kolmio"),
+        valueText ("ftype"), valueText ("l1shape") + "    /    " + valueText ("l1sync"),
+        jp::u8 ("Velocity, modpyörä ja pitch bend"),
+        valueText ("vmode"), valueText ("l2shape") + "    /    " + valueText ("l2sync"),
+        "Glide  /  " + valueText ("glideMode")
     };
     for (int i = 0; i < 6; ++i)
     {
         const auto area = groupArea (i, contentW, contentH);
-        const auto& group = groups[i];
-        g.setColour (Colour (0xff17181b));
-        g.fillRoundedRectangle (area.toFloat(), 9.0f);
+        const auto& group = groups[view * 6 + i];
+        const int x0 = area.getX(), y0 = area.getY();
+        g.setGradientFill (ColourGradient (Colour (0xff292a2d), 0, (float) y0, Colour (0xff1a1b1f), 0, (float) area.getBottom(), false));
+        g.fillRoundedRectangle (area.toFloat(), 5);
+        g.setColour (Colour (0xff45464a));
+        g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 5, 1);
         g.setColour (group.colour);
-        g.fillRect (area.getX()+20, area.getY()+21, 5, 28);
+        g.fillRect (x0 + 1, y0 + 2, area.getWidth() - 2, 5);
         g.setColour (ink);
-        g.setFont (uiFont (27));
-        g.drawText (jp::u8 (group.title), area.getX()+37, area.getY()+14, area.getWidth()-50, 40, Justification::centredLeft);
-        g.setColour (creamDark);
-        g.setFont (uiFont (19, false));
-        g.drawFittedText (info[i], area.reduced (20, 0).withTrimmedTop (54).withHeight (42), Justification::centredLeft, 2);
+        g.setFont (uiFont (21));
+        g.drawText (jp::u8 (group.title).toUpperCase(), x0 + 18, y0 + 10, area.getWidth()-42, 33, Justification::centredLeft);
+        if (view != 1 || (i != 0 && i != 3))
+        {
+            g.setColour (creamDark);
+            g.setFont (uiFont (14));
+            g.drawText (view == 0 && i == 5 ? "FX" : (editingB ? "B" : "A"),
+                        area.getRight()-52, y0+12, 32, 30, Justification::centredRight);
+        }
+        const auto screen = area.reduced (16, 0).withTrimmedTop (50).withHeight (43);
+        g.setColour (lcdBg);
+        g.fillRoundedRectangle (screen.toFloat(), 3);
+        g.setColour (lcdInk);
+        g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 16, Font::bold)));
+        g.drawFittedText (info[view * 6 + i], screen.reduced (9, 1), Justification::centredLeft, 2);
         for (int j = 0; j < 4; ++j)
         {
             const int w = area.getWidth()/4, x = area.getX()+j*w;
@@ -681,38 +918,7 @@ void JuniperEditor::paintContent (Graphics& g)
     g.setGradientFill (ColourGradient (panelTop, 0, 0, panelBot, 0, (float) contentH, false));
     g.fillAll();
 
-    // otsikko: puupäädyn sijaan tumma kaista, nimi ja Juno-60:n väriraidat
-    g.setColour (headerBg);
-    g.fillRect (0, 0, contentW, kHeader - 10);
-    g.setColour (ink);
-    g.setFont (Font (FontOptions (40.0f, Font::bold | Font::italic)));
-    g.drawText ("JUNIPER", kMargin + 4, 8, 260, 48, Justification::centredLeft);
-    g.setColour (dim);
-    g.setFont (uiFont (12.0f));
-    g.drawText (jp::u8 ("POLYFONINEN SYNTETISAATTORI  ·  v" JP_VERSION), kMargin + 236, 30, 330, 20, Justification::centredLeft);
-
-    const Colour stripes[] = { cRed, cOrange, cYellow, cBlue };
-    for (int i = 0; i < 4; ++i)
-    {
-        g.setColour (stripes[i]);
-        g.fillRect (0, kHeader - 18 + i * 2, contentW, 2);
-    }
-
-    // ääni-LEDit (16)
-    {
-        const int x0 = kMargin + 590, y0 = 22;
-        g.setColour (dim);
-        g.setFont (uiFont (10.0f));
-        g.drawText (jp::u8 ("ÄÄNET"), x0, y0 - 2, 60, 12, Justification::centredLeft);
-        for (int i = 0; i < 16; ++i)
-        {
-            const auto r = Rectangle<float> ((float) (x0 + i * 14), (float) (y0 + 14), 7.0f, 7.0f);
-            const bool on = i < lit;
-            if (on) { g.setColour (ledOn.withAlpha (0.3f)); g.fillEllipse (r.expanded (2.5f)); }
-            g.setColour (on ? ledOn : ledOff);
-            g.fillEllipse (r);
-        }
-    }
+    drawConsole (g);
 
     if (overview) { paintOverview (g); return; }
 
@@ -771,7 +977,7 @@ void JuniperEditor::syncPresetBox()
 // LUONNE vain suotimille, jotka käyttävät sitä (SEM, Z-plane, Villapaita, Avaruusradio)
 void JuniperEditor::updateEnables()
 {
-    if (auto* ft = proc.apvts.getRawParameterValue ("ftype"))
+    if (auto* ft = proc.apvts.getRawParameterValue (keyFor ("ftype")))
     {
         const int t = roundToInt (ft->load());
         const bool on = t == jp::fSem || t == jp::fZPlane || t == jp::fVillapaita || t == jp::fAvaruusradio;
@@ -781,7 +987,6 @@ void JuniperEditor::updateEnables()
 
 void JuniperEditor::timerCallback()
 {
-    if (overview)
     {
         bool changed = false;
         for (auto& entry : displayed)
@@ -789,14 +994,25 @@ void JuniperEditor::timerCallback()
             const float value = entry.first->load();
             if (value != entry.second) { entry.second = value; changed = true; }
         }
-        if (changed) content.repaint (0, kHeader, contentW, contentH - kHeader);
+        if (changed) content.repaint();
     }
     const int stamp = proc.programChanged.load();
-    if (stamp != lastProgramStamp) { lastProgramStamp = stamp; syncPresetBox(); }
+    if (stamp != lastProgramStamp)
+    {
+        lastProgramStamp = stamp;
+        syncPresetBox();
+        if (editingB && proc.apvts.getRawParameterValue ("layerOn")->load() < 0.5f) selectLayer (false);
+        content.repaint();
+    }
     if (morphStore.getToggleState() != proc.hasMorphB()) morphStore.setToggleState (proc.hasMorphB(), dontSendNotification);
     updateEnables();
-    const int l = jmin (16, proc.voicesLit.load());
-    if (l != lit) { lit = l; content.repaint (kMargin + 580, 10, 240, 40); }
+    const int l = jmin (32, proc.voicesLit.load());
+    const int first = proc.toneA.load(), second = proc.toneB.load();
+    if (l != lit || first != lastA || second != lastB)
+    {
+        lit = l; lastA = first; lastB = second;
+        content.repaint (601, 104, 463, 44);
+    }
 }
 
 void JuniperEditor::setTooltips()
@@ -846,7 +1062,7 @@ void JuniperEditor::setTooltips()
         tip ((std::string (o) + "tri").c_str(), "Kolmioaalto: pehmeä, vain parittomat yläsävelet. FM vaikuttaa myös DCO 2:n kolmioon.");
     }
     tip ("l1exc", "LFO 1 -> exciterin taajuus (± oktaavia). Exciterin MÄÄRÄ pitää olla auki. Hidas LFO = kirkkaus hengittää, tahdistettu = rytminen kimallus. Globaali: sama kaikille äänille. (LFO 2 hoitaa cutoffin.)");
-    tip ("morphSrc", "MORPH: modpyörä tai aftertouch liu'uttaa kaikki liukusäätimet nykyisistä asennoista (A) tallennettuun B-tilaan. Valinnat ja napit eivät muutu. Kuten Nord Leadin morph: yksi ele muuttaa montaa asiaa kerralla. Vibrato tulee modpyörästä myös (SÄVEL: VIBR.), vedä se nollaan, jos morph käyttää pyörää.");
+    tip ("morphSrc", "MORPH: modpyörä tai aftertouch liu'uttaa kerroksen A, MIX-liu’un ja yhteisten efektien säätimiä tallennettuun tilaan. Kerroksen B oma soundi säilyy. Valinnat ja napit eivät muutu. Kuten Nord Leadin morph: yksi ele muuttaa montaa asiaa kerralla. Vibrato tulee modpyörästä myös (SÄVEL: VIBR.), vedä se nollaan, jos morph käyttää pyörää.");
     tip ("dlDamp", "Delayn toistojen diskantin vaimennus: 0 = kirkas (20 kHz), 40 % = ennen kiinteä 7 kHz, ylhäällä tumma (1,4 kHz). Jokainen toisto tummuu lisää.");
     tip ("fm", "FM: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta (saha ja pulssit eivät muutu). DCO 1:n tason voi vetää mikserissä nollaan, modulaatio toimii silti. Viritys ratkaisee sävyn: DCO 2 kokonaisen kerrannaisen päässä (esim. DCO 1 32', DCO 2 8' +12 = 8:1) = harmoninen, kirkas kello; muu väli (esim. +7 tai +3,5 st) = epäharmoninen, metallinen. HIENO muutaman sentin sivuun = huojuva.");
     tip ("fmEnv", "ENV 1:n vaikutus FM-määrään (±). Pluck ja kello: FM 0, ENV 1 ylös ja ENV 1:lle lyhyt decay: isku on kirkas ja häntä puhdistuu.");

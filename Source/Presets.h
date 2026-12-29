@@ -10,6 +10,8 @@
 //   delay-aika 0 1/16, 1 1/8T, 2 1/16., 3 1/8, 4 1/4T, 5 1/8., 6 1/4, 7 1/2T, 8 1/4., 9 1/2, 10 1 tahti
 //   phaser 0 4 tahtia ... 4 1/4, 5 1/8, 6 1/16   kaiku 0 sali, 1 levy
 #include <utility>
+#include <string_view>
+#include <algorithm>
 #include <vector>
 
 namespace jp
@@ -23,11 +25,14 @@ struct Preset
     int demoNote;
     std::vector<std::pair<const char*, float>> values;
     std::vector<std::pair<const char*, float>> morphB {};   // v0.8: MORPH-tilan B poikkeamat presetin arvoista (tyhjä = ei B:tä)
+    std::vector<std::pair<const char*, float>> second {};
+    int sourceA = -1, sourceB = 0;
 };
 
 inline const std::vector<Preset>& presets()
 {
-    static const std::vector<Preset> p {
+    static const std::vector<Preset> p = [] {
+    std::vector<Preset> bank {
         // ------------------------------------------------------------------ perus
         { "Init", dChords, 60, { { "volume", -7.5f } } },
 
@@ -547,6 +552,29 @@ inline const std::vector<Preset>& presets()
             { "l1rate", 0.35f }, { "l1retrig", 0 }, { "sub", 0.13f }, { "cutoff", 6500 }, { "reso", 0.15f },
             { "e2a", 0.22f }, { "e2s", 0.95f }, { "e2r", 0.7f }, { "chorus", 2 }, { "volume", -3 } } },
     };
+    auto pair = [&] (const char* title, std::string_view left, std::string_view right, float mix, float gain)
+    {
+        auto get = [&] (std::string_view key) -> const Preset&
+        {
+            auto it = std::find_if (bank.begin(), bank.end(), [key] (const Preset& pr) { return key == pr.name; });
+            return bank.at ((size_t) (it - bank.begin()));
+        };
+        Preset pr = get (left);
+        pr.sourceA = (int) (&get (left) - bank.data());
+        pr.sourceB = (int) (&get (right) - bank.data());
+        pr.name = title;
+        pr.demo = dChords;
+        pr.second = get (right).values;
+        pr.values.emplace_back ("layerOn", 1.0f);
+        pr.values.emplace_back ("balance", mix);
+        pr.values.emplace_back ("volume", gain);
+        bank.push_back (std::move (pr));
+    };
+    pair ("Duo: Kiertorata", "Pohjoinen: Jääkide", "Pohjoinen: Avaruusasema", 0.58f, -3.0f);
+    pair ("Duo: Kuparikello", "Alpha: Kupariverho", "Pohjoinen: Hopeakello", 0.42f, -2.0f);
+    pair ("Duo: Revontulet", "Pohjoinen: Valoverho", "Alpha: Kupariverho", 0.43f, -4.0f);
+    return bank;
+    }();
     return p;
 }
 } // namespace jp

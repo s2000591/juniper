@@ -5,6 +5,7 @@
 // HUOM: tunnisteita ei saa muuttaa (tallennetut projektit), uudet valinnat aina listojen loppuun.
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "Engine.h"
 
@@ -247,11 +248,22 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "shine", "Loiste", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.shine = v) });
         v.push_back ({ "o1alpha", "Osc 1 Alpha PWM", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.osc[0].alpha = v > 0.5f) });
         v.push_back ({ "o2alpha", "Osc 2 Alpha PWM", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.osc[1].alpha = v > 0.5f) });
+        v.push_back ({ "layerOn", "Layer A+B", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.layerOn = v > 0.5f) });
+        v.push_back ({ "balance", "Layer A/B", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.balance = v) });
         return v;
     }();
     return d;
 }
 #undef JP_SET
+
+// Vain äänenmuodostus kahdennetaan. Yhteinen arpeggiaattori ja efektiketju.
+inline bool perLayer (std::string_view id)
+{
+    for (auto prefix : { "arp", "chord", "dist", "sat", "dl", "rv", "exc", "ph" })
+        if (id.find (prefix) == 0) return false;
+    return id != "layerOn" && id != "balance" && id != "volume" && id != "morphSrc"
+        && id != "chorus" && id != "l1exc" && id != "l2exc" && id != "subOct" && id != "l1cut";
+}
 
 // v0.8 MORPH: jatkuvat arvot liukuvat nykyisestä (A) tallennettuun B-tilaan; valinnat, kytkimet ja kokonaisluvut eivät
 // muutu. Logaritmiset ja vinoutetut alueet (taajuudet, ajat) liukuvat geometrisesti, kuten nupin asento.

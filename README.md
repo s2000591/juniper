@@ -7,6 +7,33 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Duo · 0.10.0
+
+Avaa **Duo: Kiertorata**. Jääkide syttyy heti ja Avaruusasema aukeaa sen alla.
+Vasemman näytön ohjelmavalinta vaihtaa koko presetin. Alarivin näytössä ovat molempien
+kerrosten lähtösoundit. Muokkaukset säilyvät projektissa. Näyttöön jää lähtösoundin nimi.
+
+- **A / B** valitsee muokattavan kerroksen. **Lataa sointi** hakee siihen pankista
+  äänenmuodostuksen ilman efektejä. Toisen kerroksen asetukset jäävät paikoilleen.
+- **A + B** kytkee B:n soimaan seuraavasta nuotista alkaen. Kytkin pois soittaa pelkkää A:ta.
+  **MIX** liukuu A:sta B:hen ennen yhteistä efektiketjua. Keskellä kumpikin kuuluu puolella
+  amplitudilla. Kaksoisnapsautus palauttaa keskelle. B:n muokkaaminen onnistuu myös mykistettynä.
+- Näytön oranssi viiva piirtää A:n ja vihreä B:n voimakkuusverhon. Kuva on suuntaa antava,
+  pitojakso on vakiopituinen. Nupin arvo näyttää perusasetuksen myös morphin aikana.
+- **Soitto**, **Oskillaattorit** ja **Liike** ovat pikavalintoja samoihin parametreihin.
+  **Koko paneeli** sisältää myös efektit ja soiton asetukset. Oskillaattorin merkintä FM
+  kertoo moduloinnista silloinkin, kun sen suora mikseritaso on nolla.
+
+Molemmilla kerroksilla on oma polyfonia, DCO:t, LFO:t, suodin, verhot ja unison.
+Sointumuisti ja arp syöttävät samoja nuotteja kummallekin. Sointumuisti noudattaa A:n
+soittotilaa. Efektit, exciterin ohjaus LFO 1:stä (A), lähtötaso ja turvaketju ovat yhteisiä.
+Vanha morph muuttaa A:ta, yhteisiä säätimiä ja MIXiä. Se ei ylikirjoita B:n sointia.
+B:n automaatiotunnukset alkavat B_. Vanhojen parametrien järjestys ja ohjelmanumerot säilyvät.
+Kahdella kerroksella polyfonia ja laskentakuorma voivat lähes kaksinkertaistua.
+
+Lisäksi **Duo: Kuparikello** yhdistää Kupariverhon ja Hopeakellon.
+**Duo: Revontulet** yhdistää Valoverhon ja Kupariverhon.
+
 ## Alpha PWM · 0.9.1
 
 Valitse **Alpha: PWM-saha** tai **Alpha: Kupariverho** ja avaa **Koko paneeli**.

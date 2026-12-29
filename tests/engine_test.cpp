@@ -7,6 +7,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include "ParamDefs.h"
 #include "Presets.h"
@@ -38,10 +39,22 @@ static void writeWav (const std::string& path, const std::vector<float>& L, cons
 
 struct Result { std::vector<float> L, R; double peak = 0, rms = 0; bool bad = false; double cpu = 0; };
 
-static Result render (const Params& p, std::vector<Ev> ev, double seconds, std::function<void (Engine&, double)> perBlock = nullptr)
+static Params secondTone (const Preset& pr)
 {
-    static Engine e; // iso: ei pinoon
-    e.setParams (p);
+    Params p = defaultParams();
+    for (auto& kv : pr.second)
+        if (perLayer (kv.first))
+            if (auto* d = findDef (kv.first)) d->set (p, kv.second);
+    return p;
+}
+
+static Result render (const Params& p, std::vector<Ev> ev, double seconds, std::function<void (Engine&, double)> perBlock = nullptr, const Params* second = nullptr, bool fresh = false)
+{
+    // Vertailuissa identtiset vapaat alkuvaiheet ja äänipaikat.
+    static std::unique_ptr<Engine> instance;
+    if (fresh || ! instance) instance = std::make_unique<Engine>();
+    Engine& e = *instance;
+    e.setLayers (p, second ? *second : p);
     e.prepare (SR);
     e.setTransport (128.0, 0.0, true);
     Result r;
@@ -172,7 +185,10 @@ int main (int argc, char** argv)
                     };
                     (void) b;
                 }
-                auto r = render (p, ev, secs, pb);
+                const auto second = secondTone (pr);
+                if (argc > 5 && std::string (argv[5]) == "A") p.balance = 0;
+                if (argc > 5 && std::string (argv[5]) == "B") p.balance = 1;
+                auto r = render (p, ev, secs, pb, &second);
                 writeWav (argv[3], r.L, r.R);
                 std::printf ("%s: huippu %.2f rms %.1f dB%s\n", pr.name, r.peak, db (r.rms), r.bad ? " NaN!" : "");
                 return 0;
@@ -182,6 +198,23 @@ int main (int argc, char** argv)
     const std::string dir = argc > 1 ? argv[1] : "build/out";
     int fails = 0;
 
+    // A ja B ovat itsenäisiä, miksaus on lineaarinen ennen yhteisiä efektejä.
+    {
+        auto a = defaultParams(), b = defaultParams();
+        a.analog = b.analog = 0;
+        b.osc[0].oct = 1; b.env2.a = 0.14f;
+        const std::vector<Ev> notes { { 0, 60, true, 0.7f }, { 0.32, 60, false, 0 } };
+        auto solo = render (a, notes, 0.6, nullptr, nullptr, true);
+        a.layerOn = true;
+        a.balance = 0; auto left = render (a, notes, 0.6, nullptr, &b, true);
+        a.balance = 1; auto right = render (a, notes, 0.6, nullptr, &b, true);
+        a.balance = 0.5f; auto mix = render (a, notes, 0.6, nullptr, &b, true);
+        double error = 0;
+        for (size_t i = 0; i < mix.L.size(); ++i)
+            error = std::max (error, std::abs (mix.L[i] - 0.5 * (left.L[i] + right.L[i])));
+        std::printf ("Duo A %.5f B %.5f summa %.5f virhe %.9f\n", left.rms, right.rms, mix.rms, error);
+        if (left.L != solo.L || right.L == left.L || right.rms < 0.001 || error > 0.0001 || mix.bad) ++fails;
+    }
     // Tupla puolijaksolla kumoaa perustaajuuden, Alpha säilyttää sen.
     for (double width : { 0.5, 0.25, 0.0625 })
     {
@@ -277,7 +310,9 @@ int main (int argc, char** argv)
                 break;
             default: ev = { { 0.0, pr.demoNote, true, 0.9f }, { 3.0, pr.demoNote, false, 0 } }; len = 5.0; break;
         }
-        auto r = render (p, ev, len);
+        auto second = secondTone (pr);
+        if (p.layerOn != ! pr.second.empty()) ++fails;
+        auto r = render (p, ev, len, nullptr, &second);
         const bool loud = r.peak > 1.6, quiet = r.rms < 0.01;
         std::printf ("  %2d %-24s rms %6.1f dB  huippu %5.2f  cpu %4.1f %%%s%s%s\n", idx, pr.name, db (r.rms), r.peak, 100.0 * r.cpu,
                      r.bad ? "  NaN!" : "", loud ? "  LIIAN KOVA" : "", quiet ? "  LIIAN HILJAINEN" : "");

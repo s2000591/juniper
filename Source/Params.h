@@ -34,19 +34,22 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> v;
+    for (bool second : { false, true })
     for (const auto& d : defs())
     {
-        const ParameterID pid { d.id, 1 };
+        if (second && ! perLayer (d.id)) continue;
+        const ParameterID pid { (second ? String ("B_") : String()) + d.id, 1 };
+        const String label = (second ? String ("B ") : String()) + u8 (d.name);
         if (d.fmt == fmChoice)
         {
             StringArray names;
             for (auto* n : *d.choices) names.add (u8 (n));
-            v.push_back (std::make_unique<AudioParameterChoice> (pid, u8 (d.name), names, (int) d.def));
+            v.push_back (std::make_unique<AudioParameterChoice> (pid, label, names, (int) d.def));
         }
         else if (d.fmt == fmBool)
-            v.push_back (std::make_unique<AudioParameterBool> (pid, u8 (d.name), d.def > 0.5f));
+            v.push_back (std::make_unique<AudioParameterBool> (pid, label, d.def > 0.5f));
         else if (d.fmt == fmInt)
-            v.push_back (std::make_unique<AudioParameterInt> (pid, u8 (d.name), (int) d.lo, (int) d.hi, (int) d.def));
+            v.push_back (std::make_unique<AudioParameterInt> (pid, label, (int) d.lo, (int) d.hi, (int) d.def));
         else
         {
             NormalisableRange<float> r (d.lo, d.hi);
@@ -60,7 +63,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 r.interval = 1.0f;
             const Fmt f = d.fmt;
             auto attr = AudioParameterFloatAttributes().withStringFromValueFunction ([f] (float x, int) { return formatValue (f, x); });
-            v.push_back (std::make_unique<AudioParameterFloat> (pid, u8 (d.name), r, d.def, attr));
+            v.push_back (std::make_unique<AudioParameterFloat> (pid, label, r, d.def, attr));
         }
     }
     return { v.begin(), v.end() };

@@ -122,6 +122,8 @@ struct Params
     int chord = 0;                           // chord memory: 0 = pois, muuten chordTable()-rivi
     int chordIv[3] = { 7, 12, 0 };           // Oma sointu: lisäsävelet puolisävelinä (0 = ei)
     float volumeDb = 0.0f;
+    bool layerOn = false;
+    float balance = 0.5f;
     int morphSrc = 0;                        // v0.8: 0 pois, 1 modpyörä, 2 aftertouch (laskenta pluginissa: Morph.h)
     float dlDamp = 0.4f;                     // v0.8: delayn toistojen diskantin vaimennus (0.4 = 7 kHz kuten ennen)
     float excAmt = 0.0f, excHz = 3000.0f;    // exciter (phaserin jälkeen, ennen delayta ja kaikua); 0 = pois
@@ -840,55 +842,30 @@ inline const ChordDef* chordTable()
 constexpr int kChordCount = 15, kChordOwn = 14;
 
 // ---------------------------------------------------------------------------
-class Engine
+// Kaksi erillistä äänipankkia. Nuottien jako, sustain, LFO:t ja vapautukset
+// pysyvät kerroskohtaisina myös silloin, kun vain toinen kerros on monofoninen.
+class VoiceBank
 {
 public:
     static constexpr int kPool = 24, kMaxVoices = 16;
-    static constexpr double kMaster = 0.8;
-
-    void prepare (double sampleRate)
+    void prepare (double rate, int offset, size_t count)
     {
-        fs = sampleRate;
-        for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i);
-        for (auto& d : dist) d.prepare (fs);
-        for (auto& channel : distDl) channel.fill (0.0f);
-        distDw = 0;
-        sat.setFixedLatency (true); sat.prepare (fs);
-        chorus.prepare (fs);
-        exciter.prepare (fs);
-        for (auto& ph : phaser) ph.prepare (fs);
-        delay.prepare (fs, 6.0);
-        sali.prepare (fs, 11);
-        levy.prepare (fs, 12);
-        huone.prepare (fs, 13);
-        jousi.prepare (fs, 14);
-        aukko.prepare (fs, 15);
-        meri.prepare (fs, 16);
-        grng.seed (99);
-        glfoPh[0] = glfoPh[1] = 0.0;
-        glfoSh[0] = glfoSh[1] = 0.0;
-        allNotesOff (true);
-        applyFx();
+        fs = rate;
+        for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i + offset);
+        for (auto& v : glfo) v.reserve (count / Voice::kCtl + 2);
+        grng.seed ((uint32_t) (99 + offset));
+        glfoPh[0] = glfoPh[1] = glfoSh[0] = glfoSh[1] = 0;
+        sus = false;
     }
-    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency() + kfx::Saturaatio::latency(); }
-
-    void setParams (const Params& np)
+    void stop (bool hard)
     {
-        if (np.voiceMode != p.voiceMode) allNotesOff (false);
-        if (np.arpOn != p.arpOn) { arpStop(); arpN = 0; arpDown = 0; allNotesOff (false); }
-        if (! np.arpLatch && p.arpLatch && arpDown == 0) { arpStop(); arpN = 0; }   // LATCH pois: pidetyt pois
-        p = np;
-        applyFx();
+        nHeld = 0;
+        for (auto& v : voices)
+        {
+            v.sustained = false;
+            if (hard) v.kill(); else v.release();
+        }
     }
-    void setTransport (double bpm_, double ppq_, bool playing_)
-    {
-        bpm = bpm_ > 1.0 ? bpm_ : 120.0;
-        playing = playing_;
-        if (playing_) { ppq = ppq_; arpClock = ppq_; }
-    }
-    void pitchBend (double norm) { bendNorm = std::clamp (norm, -1.0, 1.0); }
-    void modWheel (double v) { mw = std::clamp (v, 0.0, 1.0); }
-
     void sustainPedal (bool down)
     {
         sus = down;
@@ -897,38 +874,7 @@ public:
                 if (v.sustained) { v.sustained = false; v.release(); }
     }
 
-    // soitetut nuotit: arpeggiaattorin kautta, jos se on päällä
-    void noteOn (int note, float vel) { if (p.arpOn) arpKeyDown (note, vel); else playNote (note, vel); }
-    void noteOff (int note) { if (p.arpOn) arpKeyUp (note); else stopNote (note); }
-
-    // chord memory: perussävel + soinnun lisäsävelet (vain poly-tilassa)
-    void playNote (int note, float vel)
-    {
-        noteOnRaw (note, vel);
-        int iv[4]; const int k = chordNotes (iv);
-        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOnRaw (note + iv[i], vel);
-    }
-    void stopNote (int note)
-    {
-        noteOffRaw (note);
-        int iv[4]; const int k = chordNotes (iv);
-        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOffRaw (note + iv[i]);
-    }
-    int chordNotes (int* iv) const
-    {
-        if (p.voiceMode != vmPoly || p.chord <= 0 || p.chord >= kChordCount) return 0;
-        if (p.chord == kChordOwn)
-        {
-            int k = 0;
-            for (int x : p.chordIv) if (x != 0) iv[k++] = x;
-            return k;
-        }
-        const auto& c = chordTable()[p.chord];
-        for (int i = 0; i < c.n; ++i) iv[i] = c.iv[i];
-        return c.n;
-    }
-
-    void noteOnRaw (int note, float vel)
+    void noteOnRaw (int note, float vel, const Params& p)
     {
         ++stamp;
         const bool anyHeld = nHeld > 0;
@@ -976,7 +922,7 @@ public:
         if (slot) slot->start (note, vel, from, glide, true, stamp, p);
     }
 
-    void noteOffRaw (int note)
+    void noteOffRaw (int note, const Params& p)
     {
         remove (note);
         if (p.voiceMode != vmPoly)
@@ -1003,14 +949,178 @@ public:
             }
     }
 
+    void render (float* L, float* R, int n, const Params& p, double bpm,
+                 double ppq, bool playing, double bendNorm, double mw)
+    {
+        // globaalit LFO:t ohjausaskelittain (vapaa vaihe tai tahdistettuna isännän ppq:sta)
+        const int steps = n / Voice::kCtl + 2;
+        for (int i = 0; i < 2; ++i)
+        {
+            if ((int) glfo[i].size() < steps) glfo[i].resize ((size_t) steps);
+            const LfoP& l = p.lfo[i];
+            const double beats = syncBeats (l.sync);
+            const double hz = beats > 0.0 ? bpm / 60.0 / beats : (double) l.rate;
+            if (beats > 0.0 && playing) glfoPh[i] = ppq / beats - std::floor (ppq / beats);
+            for (int s = 0; s < steps; ++s)
+            {
+                glfo[i][(size_t) s] = lfoWave (l.shape, glfoPh[i], glfoSh[i]);
+                if (s * Voice::kCtl < n)
+                {
+                    glfoPh[i] += hz * Voice::kCtl / fs;
+                    if (glfoPh[i] >= 1.0) { glfoPh[i] -= std::floor (glfoPh[i]); glfoSh[i] = grng.bi(); }
+                }
+            }
+        }
+        Ctx c;
+        c.p = &p; c.fs = fs; c.bpm = bpm;
+        c.bendSt = bendNorm * p.bend;
+        c.modWheel = mw;
+        c.glfo[0] = glfo[0].data(); c.glfo[1] = glfo[1].data();
+
+        c.nSteps = steps;
+        for (auto& v : voices) v.render (L, R, n, c);
+
+    }
+    int activeVoices() const
+    {
+        int a = 0;
+        for (auto& v : voices) if (! v.isOff()) ++a;
+        return a;
+    }
+
+    std::vector<double> glfo[2];
+private:
+    double fs = 48000;
+    bool sus = false;
+    std::array<Voice, kPool> voices;
+    int rr = 0;
+    long stamp = 0;
+    double lastPitch = -1.0;
+    std::array<int, 32> held {};
+    int nHeld = 0;
+    double glfoPh[2] {}, glfoSh[2] {};
+    Rng grng;
+
+    void push (int note)
+    {
+        remove (note);
+        if (nHeld == (int) held.size()) { std::rotate (held.begin(), held.begin() + 1, held.end()); --nHeld; }
+        held[(size_t) nHeld++] = note;
+    }
+    void remove (int note)
+    {
+        for (int i = 0; i < nHeld; ++i)
+            if (held[(size_t) i] == note)
+            {
+                for (int j = i; j < nHeld - 1; ++j) held[(size_t) j] = held[(size_t) j + 1];
+                --nHeld;
+                return;
+            }
+    }
+};
+
+class Engine
+{
+public:
+    static constexpr int kPool = VoiceBank::kPool, kMaxVoices = VoiceBank::kMaxVoices;
+    static constexpr double kMaster = 0.8;
+
+    void prepare (double sampleRate, int maxBlock = 4096)
+    {
+        fs = sampleRate;
+        const size_t count = (size_t) std::max (4096, maxBlock);
+        leftB.reserve (count); rightB.reserve (count);
+        a.prepare (fs, 0, count);
+        b.prepare (fs, kPool, count);
+        blend = p.layerOn ? p.balance : 0.0;
+        blendRate = 1.0 - std::exp (-1.0 / (0.008 * fs));
+        for (auto& d : dist) d.prepare (fs);
+        for (auto& channel : distDl) channel.fill (0.0f);
+        distDw = 0;
+        sat.setFixedLatency (true); sat.prepare (fs);
+        chorus.prepare (fs);
+        exciter.prepare (fs);
+        for (auto& ph : phaser) ph.prepare (fs);
+        delay.prepare (fs, 6.0);
+        sali.prepare (fs, 11);
+        levy.prepare (fs, 12);
+        huone.prepare (fs, 13);
+        jousi.prepare (fs, 14);
+        aukko.prepare (fs, 15);
+        meri.prepare (fs, 16);
+        allNotesOff (true);
+        applyFx();
+    }
+    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency() + kfx::Saturaatio::latency(); }
+
+    void setParams (const Params& np) { setLayers (np, np); }
+
+    void setLayers (const Params& np, const Params& second)
+    {
+        if (second.voiceMode != layerB.voiceMode) b.stop (false);
+        if (! np.layerOn && p.layerOn) b.stop (false);
+        layerB = second;
+        if (np.voiceMode != p.voiceMode) allNotesOff (false);
+        if (np.arpOn != p.arpOn) { arpStop(); arpN = 0; arpDown = 0; allNotesOff (false); }
+        if (! np.arpLatch && p.arpLatch && arpDown == 0) { arpStop(); arpN = 0; }   // LATCH pois: pidetyt pois
+        p = np;
+        applyFx();
+    }
+    void setTransport (double bpm_, double ppq_, bool playing_)
+    {
+        bpm = bpm_ > 1.0 ? bpm_ : 120.0;
+        playing = playing_;
+        if (playing_) { ppq = ppq_; arpClock = ppq_; }
+    }
+    void pitchBend (double norm) { bendNorm = std::clamp (norm, -1.0, 1.0); }
+    void modWheel (double v) { mw = std::clamp (v, 0.0, 1.0); }
+
+    void sustainPedal (bool down) { a.sustainPedal (down); b.sustainPedal (down); }
+    void noteOnRaw (int note, float vel)
+    {
+        a.noteOnRaw (note, vel, p);
+        if (p.layerOn) b.noteOnRaw (note, vel, layerB);
+    }
+    void noteOffRaw (int note)
+    {
+        a.noteOffRaw (note, p);
+        if (p.layerOn) b.noteOffRaw (note, layerB);
+    }
+
+    // soitetut nuotit: arpeggiaattorin kautta, jos se on päällä
+    void noteOn (int note, float vel) { if (p.arpOn) arpKeyDown (note, vel); else playNote (note, vel); }
+    void noteOff (int note) { if (p.arpOn) arpKeyUp (note); else stopNote (note); }
+
+    // chord memory: perussävel + soinnun lisäsävelet (vain poly-tilassa)
+    void playNote (int note, float vel)
+    {
+        noteOnRaw (note, vel);
+        int iv[4]; const int k = chordNotes (iv);
+        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOnRaw (note + iv[i], vel);
+    }
+    void stopNote (int note)
+    {
+        noteOffRaw (note);
+        int iv[4]; const int k = chordNotes (iv);
+        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOffRaw (note + iv[i]);
+    }
+    int chordNotes (int* iv) const
+    {
+        if (p.voiceMode != vmPoly || p.chord <= 0 || p.chord >= kChordCount) return 0;
+        if (p.chord == kChordOwn)
+        {
+            int k = 0;
+            for (int x : p.chordIv) if (x != 0) iv[k++] = x;
+            return k;
+        }
+        const auto& c = chordTable()[p.chord];
+        for (int i = 0; i < c.n; ++i) iv[i] = c.iv[i];
+        return c.n;
+    }
+
     void allNotesOff (bool hard)
     {
-        nHeld = 0;
-        for (auto& v : voices)
-        {
-            v.sustained = false;
-            if (hard) v.kill(); else v.release();
-        }
+        a.stop (hard); b.stop (hard);
         arpStop(); arpN = 0; arpDown = 0;
         if (hard)
         {
@@ -1043,34 +1153,24 @@ public:
 
     void renderBlock (float* L, float* R, int n)
     {
-        // globaalit LFO:t ohjausaskelittain (vapaa vaihe tai tahdistettuna isännän ppq:sta)
-        const int steps = n / Voice::kCtl + 2;
-        for (int i = 0; i < 2; ++i)
+        a.render (L, R, n, p, bpm, ppq, playing, bendNorm, mw);
+        if (p.layerOn || blend > 0)
         {
-            if ((int) glfo[i].size() < steps) glfo[i].resize ((size_t) steps);
-            const LfoP& l = p.lfo[i];
-            const double beats = syncBeats (l.sync);
-            const double hz = beats > 0.0 ? bpm / 60.0 / beats : (double) l.rate;
-            if (beats > 0.0 && playing) glfoPh[i] = ppq / beats - std::floor (ppq / beats);
-            for (int s = 0; s < steps; ++s)
+            leftB.resize ((size_t) n); rightB.resize ((size_t) n);
+            std::fill (leftB.begin(), leftB.end(), 0.0f);
+            std::fill (rightB.begin(), rightB.end(), 0.0f);
+            b.render (leftB.data(), rightB.data(), n, layerB, bpm, ppq, playing, bendNorm, mw);
+            const double target = p.layerOn ? p.balance : 0.0;
+            for (int i = 0; i < n; ++i)
             {
-                glfo[i][(size_t) s] = lfoWave (l.shape, glfoPh[i], glfoSh[i]);
-                if (s * Voice::kCtl < n)
-                {
-                    glfoPh[i] += hz * Voice::kCtl / fs;
-                    if (glfoPh[i] >= 1.0) { glfoPh[i] -= std::floor (glfoPh[i]); glfoSh[i] = grng.bi(); }
-                }
+                blend += (target - blend) * blendRate;
+                L[i] += (float) (blend * (leftB[(size_t) i] - L[i]));
+                R[i] += (float) (blend * (rightB[(size_t) i] - R[i]));
             }
+            if (! p.layerOn && blend < 0.00001) { b.stop (true); blend = 0; }
         }
-        Ctx c;
-        c.p = &p; c.fs = fs; c.bpm = bpm;
-        c.bendSt = bendNorm * p.bend;
-        c.modWheel = mw;
-        c.glfo[0] = glfo[0].data(); c.glfo[1] = glfo[1].data();
-
-        c.nSteps = steps;
-        for (auto& v : voices) v.render (L, R, n, c);
-
+        const auto& glfo = a.glfo;
+        const int steps = n / Voice::kCtl + 2;
         const double vol = kMaster * std::pow (10.0, p.volumeDb / 20.0);
         const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f, doExc = p.excAmt > 0.001f;
         const double dPpq = bpm / 60.0 / fs;
@@ -1127,26 +1227,15 @@ public:
         }
     }
 
-    int activeVoices() const
-    {
-        int a = 0;
-        for (auto& v : voices) if (! v.isOff()) ++a;
-        return a;
-    }
+    int activeVoices() const { return a.activeVoices() + b.activeVoices(); }
 
 private:
     double fs = 48000.0, bpm = 120.0, ppq = 0.0, bendNorm = 0.0, mw = 0.0;
-    bool playing = false, sus = false;
-    Params p;
-    std::array<Voice, kPool> voices;
-    int rr = 0;
-    long stamp = 0;
-    double lastPitch = -1.0;
-    std::array<int, 32> held {};
-    int nHeld = 0;
-    std::vector<double> glfo[2];
-    double glfoPh[2] {}, glfoSh[2] {};
-    Rng grng;
+    bool playing = false;
+    Params p, layerB;
+    VoiceBank a, b;
+    double blend = 0, blendRate = 1;
+    std::vector<float> leftB, rightB;
 
     // arpeggiaattori: pidetyt koskettimet soittojärjestyksessä (LATCH: jäävät, kunnes uusi otteen aloitus)
     std::array<int, 32> arpKey {}; std::array<float, 32> arpVel {};
@@ -1251,21 +1340,5 @@ private:
         meri.set (0.4 + 0.6 * t, 0.3 + 0.7 * t, 0.5, 20.0, p.rvMix);
     }
 
-    void push (int note)
-    {
-        remove (note);
-        if (nHeld == (int) held.size()) { std::rotate (held.begin(), held.begin() + 1, held.end()); --nHeld; }
-        held[(size_t) nHeld++] = note;
-    }
-    void remove (int note)
-    {
-        for (int i = 0; i < nHeld; ++i)
-            if (held[(size_t) i] == note)
-            {
-                for (int j = i; j < nHeld - 1; ++j) held[(size_t) j] = held[(size_t) j + 1];
-                --nHeld;
-                return;
-            }
-    }
 };
 } // namespace jp

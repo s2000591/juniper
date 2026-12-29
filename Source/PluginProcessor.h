@@ -41,13 +41,16 @@ public:
     std::atomic<int> voicesLit { 0 };   // käyttöliittymän ääni-LEDeille
     std::atomic<int> programChanged { 0 };
     // v0.8 MORPH: B-tila (arvot defs()-järjestyksessä); A = nykyiset säätimet
+    std::atomic<int> toneA { 0 }, toneB { 0 };
+    void loadTone (int index, bool second);
     void storeMorphB();
     void clearMorphB();
     bool hasMorphB() const { return morphHas.load(); }
     std::atomic<float> morphNow { 0.0f };   // käyttöliittymälle
 
 private:
-    jp::Params readParams();
+    void updateEngine();
+    std::vector<std::pair<jp::Setter, std::atomic<float>*>> secondParams;
     std::vector<std::atomic<float>> morphB;
     std::atomic<bool> morphHas { false };
     double mwNow = 0.0, atNow = 0.0, morphSm = 0.0;
