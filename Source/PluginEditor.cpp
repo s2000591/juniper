@@ -335,6 +335,8 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         auto* src = combo (id ("pwmSrc"));
         auto* su = buttons (id ("super"), { "SUPER" }, 48, ChoiceButtons::Toggle);
         s.strip = { item (ob, "OKTAAVI", bw (ob)), item (src, "PWM-LÄHDE", 62), item (su, "SAHA", 48) };
+        auto* alpha = buttons (id ("alpha"), { "ALPHA" }, 46, ChoiceButtons::Toggle);
+        s.strip.push_back (item (alpha, "PWM", 46));
         if (o == 1)
         {
             auto* sy = buttons ("sync", { "SYNC" }, 40, ChoiceButtons::Toggle);
@@ -612,7 +614,7 @@ void JuniperEditor::paintOverview (Graphics& g)
         StringArray names;
         if (val (prefix + "saw") > 0) names.add (val (prefix + "super") ? "super" : "saha");
         if (val (prefix + "pulse") > 0) names.add ("pulssi");
-        if (val (prefix + "pwsaw") > 0) names.add ("tupla");
+        if (val (prefix + "pwsaw") > 0) names.add (val (prefix + "alpha") ? "Alpha PWM" : "tupla");
         if (val (prefix + "sine") > 0) names.add ("sini");
         if (val (prefix + "tri") > 0) names.add ("kolmio");
         return names.isEmpty() ? String ("-") : names.joinIntoString ("+");
@@ -810,7 +812,8 @@ void JuniperEditor::setTooltips()
         const std::string p (o);
         tip ((p + "saw").c_str(), "Sahan taso.");
         tip ((p + "pulse").c_str(), "Pulssin taso. Leveys ja PWM muuttavat pulssin leveyttä.");
-        tip ((p + "pwsaw").c_str(), "Tuplasaha (Alpha Junon PWM-saha): kaksi sahaa, joiden välimatka seuraa leveyttä. Leveys 0 = oktaavi ylös, "
+        tip ((p + "alpha").c_str(), "ALPHA vaihtaa kolmannen aallon Tuplasta oktaavipulssilla katkottuun sahaan. Nosta kolmatta liukua ja säädä leveyttä tai PWM:ää.");
+        tip ((p + "pwsaw").c_str(), "PWM-sahan taso. ALPHA päällä katkottu saha. Tupla: kaksi sahaa, joiden välimatka seuraa leveyttä. Leveys 0 = oktaavi ylös, "
                                     "ylös vedettynä yksi saha, jossa on pieni lovi. PWM liikuttaa sitä, ja tästä syntyy hooverin sahaava pinta.");
         tip ((p + "pw").c_str(), "Pulssin ja tuplasahan leveys: 0 = kantti, 10 = kapea. Sinillä sisäinen FM (Nord Lead 3:n Dual Sine -henkinen): 0 = puhdas sini, ylös vedettynä kirkkaampi, sahamainen. PWM liikuttaa myös tätä.");
         tip ((p + "pwm").c_str(), "Leveyden modulaation määrä. Lähde valitaan PWM-LÄHDE-valitsimesta.");

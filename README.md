@@ -7,6 +7,23 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Alpha PWM · 0.9.1
+
+Valitse **Alpha: PWM-saha** tai **Alpha: Kupariverho** ja avaa **Koko paneeli**.
+Kummankin DCO:n **ALPHA** vaihtaa kolmannen aallon rakennetta. Nosta kolmatta liukua,
+säädä Leveyttä ja lisää PWM:ää. Tavallinen saha ja SUPER toimivat itsenäisesti.
+Yleisnäkymässä kolmas aalto näkyy nimellä tupla tai Alpha PWM. Vanhoissa ohjelmissa
+molemmat kytkimet ovat pois.
+
+Tupla summaa kaksi sahaa. Alpha katkoo yhden rampin kaksi kertaa jaksossa ja vähentää
+sen tasakomponentin. Mallin lähtökohta on [Alpha Juno 2:n Saw 3:n oskilloskooppihavainto](https://www.kvraudio.com/forum/viewtopic.php?start=60&t=420194).
+Portin vaihe, vahvistus ja pulssinleveyden säätöalue ovat Juniperin omia valintoja.
+
+Vertailu: anna engine_test --render -komennolle presetiksi "Alpha: PWM-saha",
+"Hoover (Alpha)" tai "Alpha: Kupariverho" ja WAV-polun jälkeen aj-a (Tupla) tai
+aj-b (Alpha). Vain DCO 1:n ALPHA vaihtuu. Windows-koonnin Juniper-UI sisältää
+molemmat näkymät Kupariverholla.
+
 ## Yleisnäkymä · 0.9.0
 
 Avausnäkymässä on 24 säädintä. Näet kummankin DCO:n aaltomuodot, FM-reitin, unisonin,

@@ -73,6 +73,7 @@ struct OscP
     int oct = 0;           // -2..+2
     float semi = 0.0f;     // puolisävelet
     float fine = 0.0f;     // sentit
+    bool alpha = false;    // PWM-saha: oktaavipulssilla katkottu ramppi
     bool super = false;    // saha -> supersaha (kirjaston kfx::Supersaw, JP-8000-henkinen)
 };
 struct LfoP
@@ -200,6 +201,7 @@ struct Shape
     double a = 1, b = 0, c = 0, pw = 0.5; // saha, pulssi, PWM-saha, pulssin osuus (0.04..0.5)
     double d = 0, e = 0;                   // sini, kolmio (ei reunoja; FM siirtää näiden vaihetta)
     double sm = 0;                         // v0.8: sinin sisäinen FM 1:1 (LEVEYS): sin (2πp + sm sin 2πp), NL3:n Dual Sine -henkinen
+    bool alpha = false;
     bool raw = false;                      // aliasointi: reunat ilman BLEP-korjausta (lofi)
     // pm = vaihemodulaatio jaksoina (FM): vaikuttaa siniin ja kolmioon; saha ja pulssit pysyvät (reunakorjaus säilyy)
     double at (double p, double pm = 0.0) const
@@ -207,7 +209,16 @@ struct Shape
         const double s = 2.0 * p - 1.0;
         const double q = (p < pw ? 1.0 : -1.0) - (2.0 * pw - 1.0);   // AC-kytketty pulssi
         double p2 = p + pw; if (p2 >= 1.0) p2 -= 1.0;
-        double y = a * s + b * q + c * 0.5 * (s + 2.0 * p2 - 1.0);
+        double y = a * s + b * q;
+        if (alpha)
+        {
+            // Alpha Juno Saw 3 -tulkinta: nouseva 0..1 ramppi, portti auki
+            // kummankin puolijakson lopussa. Vähennä tarkka jakson keskiarvo.
+            const double gate = p < 0.5 ? 0.5 : 1.0;
+            const double dc = pw * (0.75 - 0.25 * pw);
+            y += c * 1.6 * ((p >= gate - 0.5 * pw ? p : 0.0) - dc);
+        }
+        else y += c * 0.5 * (s + 2.0 * p2 - 1.0);
         if (d != 0.0 || e != 0.0)
         {
             double pp = p + pm; pp -= std::floor (pp);
@@ -217,7 +228,7 @@ struct Shape
         return y;
     }
     // reunat välillä (p0, p1]; tEnd = segmentin lopun etäisyys näytteeseen n
-    void edges (double p0, double p1, double inc, double tEnd, double& before, double& after) const
+    void edges (double p0, double p1, double inc, double tEnd, double& before, double& after, double lastPw = -1.0) const
     {
         if (raw) return;
         auto hit = [&] (double e, double h)
@@ -231,20 +242,43 @@ struct Shape
                     after -= 0.5 * h * (1.0 - d) * (1.0 - d);
                 }
         };
-        hit (0.0, -2.0 * a + 2.0 * b - c);
+        if (! alpha)
+        {
+            hit (0.0, -2.0 * a + 2.0 * b - c);
+            hit (pw, -2.0 * b);
+            hit (1.0 - pw, -c);
+            return;
+        }
+        const double gain = 1.6 * c;
+        hit (0.0, -2.0 * a + 2.0 * b - gain);
         hit (pw, -2.0 * b);
-        hit (1.0 - pw, -c);
+        hit (0.5, -0.5 * gain);
+        // Liikkuvat avausreunat. PWM voi ohittaa vaiheen myös takaperin.
+        const double from = lastPw < 0 ? pw : lastPw;
+        for (double end : { 0.5, 1.0, 1.5 })
+        {
+            const double u = p0 + 0.5 * from - end;
+            const double v = p1 + 0.5 * pw - end;
+            if ((u < 0) == (v < 0)) continue;
+            const double frac = -u / (v - u);
+            const double h = gain * (end - (end > 1 ? 1 : 0) - 0.5 * (from + frac * (pw - from)));
+            const double jump = v > u ? h : -h;
+            const double d = std::clamp ((p1 - p0) * (1.0 - frac) / inc + tEnd, 0.0, 1.0);
+            before += 0.5 * jump * d * d;
+            after -= 0.5 * jump * (1.0 - d) * (1.0 - d);
+        }
     }
 };
 
 struct Dco
 {
-    double ph = 0.0, y1 = 0.0;
+    double ph = 0.0, y1 = 0.0, previousPw = -1.0;
     double tick (const Shape& sh, double inc, bool& wrapped, double& dWrap, double pm = 0.0)
     {
         const double p0 = ph;
         double p1 = p0 + inc, bef = 0.0, aft = 0.0;
-        sh.edges (p0, p1, inc, 0.0, bef, aft);
+        sh.edges (p0, p1, inc, 0.0, bef, aft, previousPw);
+        previousPw = sh.alpha ? sh.pw : -1.0;
         wrapped = p1 >= 1.0;
         if (wrapped) { dWrap = (p1 - 1.0) / inc; p1 -= 1.0; }
         ph = p1;
@@ -257,15 +291,19 @@ struct Dco
     {
         const double p0 = ph, pe = p0 + inc * (1.0 - dm);
         double bef = 0.0, aft = 0.0;
-        sh.edges (p0, pe, inc, dm, bef, aft);
-        const double h = sh.at (0.0, pm) - sh.at (pe >= 1.0 ? pe - 1.0 : pe, pm);
+        const double splitPw = previousPw < 0 ? sh.pw : sh.pw + dm * (previousPw - sh.pw);
+        Shape first = sh;
+        if (sh.alpha) first.pw = splitPw;
+        first.edges (p0, pe, inc, dm, bef, aft, previousPw);
+        const double h = first.at (0.0, pm) - first.at (pe >= 1.0 ? pe - 1.0 : pe, pm);
         if (! sh.raw)
         {
             bef += 0.5 * h * dm * dm;
             aft -= 0.5 * h * (1.0 - dm) * (1.0 - dm);
         }
         const double p1 = inc * dm;
-        sh.edges (0.0, p1, inc, 0.0, bef, aft);
+        sh.edges (0.0, p1, inc, 0.0, bef, aft, splitPw);
+        previousPw = sh.alpha ? sh.pw : -1.0;
         ph = p1;
         const double out = y1 + bef;
         y1 = sh.at (p1, pm) + aft;
@@ -742,6 +780,7 @@ private:
             }
             const double w = std::clamp (op.pw + op.pwm * mod + 0.02 * an * cardPw, 0.0, 0.92);
             sh[o].a = op.super ? 0.0 : op.saw; sh[o].b = op.pulse; sh[o].c = op.pwsaw; sh[o].d = op.sine; sh[o].e = op.tri;
+            sh[o].alpha = op.alpha && op.pwsaw > 0.0f;
             sh[o].raw = p.alias;
             subShape.raw = p.alias;
             superL[o] = op.super ? 1.15 * op.saw : 0.0;

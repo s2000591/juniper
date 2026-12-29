@@ -50,6 +50,9 @@ class JuniperEditor : public juce::AudioProcessorEditor, private juce::Timer
 public:
     explicit JuniperEditor (JuniperProcessor&);
     ~JuniperEditor() override;
+   #if defined (JP_NO_PLUGIN_ENTRY)
+    void showFullForSnapshot() { showPage (false); }
+   #endif
     void paint (juce::Graphics&) override;
     void resized() override;
 

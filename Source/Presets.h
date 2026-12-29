@@ -539,6 +539,13 @@ inline const std::vector<Preset>& presets()
             { "volume", 1 }, { "o1semi", 9 }, { "o1fine", -12 }, { "o2oct", 3 }, { "o2pw", 0.31f },
             { "fm", 0.21f }, { "fmEnv", 0.4f }, { "e1d", 0.84f }, { "shine", 0.56f }, { "unison", 2 },
             { "detune", 0.17f }, { "excAmt", 0.23f } } },
+        { "Alpha: PWM-saha", dNote, 48, {
+            { "o1saw", 0 }, { "o1pwsaw", 1 }, { "o1alpha", 1 }, { "o1pwm", 0.78f },
+            { "l1rate", 0.45f }, { "analog", 0 }, { "cutoff", 18000 }, { "e2s", 1 }, { "e2r", 0.12f } } },
+        { "Alpha: Kupariverho", dChords, 60, {
+            { "o1saw", 0.15f }, { "o1pwsaw", 0.92f }, { "o1alpha", 1 }, { "o1pwm", 0.75f },
+            { "l1rate", 0.35f }, { "l1retrig", 0 }, { "sub", 0.13f }, { "cutoff", 6500 }, { "reso", 0.15f },
+            { "e2a", 0.22f }, { "e2s", 0.95f }, { "e2r", 0.7f }, { "chorus", 2 }, { "volume", -3 } } },
     };
     return p;
 }

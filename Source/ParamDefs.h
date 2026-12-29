@@ -245,6 +245,8 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "dlDamp", "Delay-damp", 0, 1, 0.4f, 0, fmPct, nullptr, JP_SET (p.dlDamp = v) });
         v.push_back ({ "morphSrc", "Morph-lähde", 0, 2, 0, 0, fmChoice, &morphSrcNames(), JP_SET (p.morphSrc = toI (v)) });
         v.push_back ({ "shine", "Loiste", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.shine = v) });
+        v.push_back ({ "o1alpha", "Osc 1 Alpha PWM", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.osc[0].alpha = v > 0.5f) });
+        v.push_back ({ "o2alpha", "Osc 2 Alpha PWM", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.osc[1].alpha = v > 0.5f) });
         return v;
     }();
     return d;

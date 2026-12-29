@@ -119,7 +119,30 @@ int main (int argc, char** argv)
                 for (auto& kv : pr.values) if (auto* d = findDef (kv.first)) d->set (p, kv.second); else std::printf ("tuntematon %s\n", kv.first);
                 const std::string pat = argc > 4 ? argv[4] : "pad";
                 std::vector<Ev> ev; double secs = 6.0;
-                if (pat == "pad") { for (int n : { 43, 55, 59, 62, 67, 71 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.5, n, false, 0 }); } }
+                if (pat == "aj-a" || pat == "aj-b")
+                {
+                    p.osc[0].alpha = pat == "aj-b";
+                    if (pr.demo == dChords)
+                    {
+                        secs = 4.6;
+                        for (int n : { 48, 55, 59, 64 })
+                        {
+                            ev.push_back ({ 0, n, true, 0.8f });
+                            ev.push_back ({ 3.5, n, false, 0 });
+                        }
+                    }
+                    else if (pr.demo == dHoover)
+                    {
+                        secs = 3.4;
+                        ev = { { 0, 50, true, 0.8f }, { 1.4, 57, true, 0.8f }, { 1.5, 50, false, 0 }, { 2.7, 57, false, 0 } };
+                    }
+                    else
+                    {
+                        secs = 3.0;
+                        ev = { { 0, 48, true, 0.8f }, { 2.7, 48, false, 0 } };
+                    }
+                }
+                else if (pat == "pad") { for (int n : { 43, 55, 59, 62, 67, 71 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.5, n, false, 0 }); } }
                 else if (pat == "bell") { for (int n : { 46, 50, 53 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.0, n, false, 0 }); } }
                 else if (pat == "morph")   // modpyörä 0 -> 1 -> 0 kahdeksassa sekunnissa (MORPH kohti presetin B:tä)
                 {
@@ -158,6 +181,42 @@ int main (int argc, char** argv)
     }
     const std::string dir = argc > 1 ? argv[1] : "build/out";
     int fails = 0;
+
+    // Tupla puolijaksolla kumoaa perustaajuuden, Alpha säilyttää sen.
+    for (double width : { 0.5, 0.25, 0.0625 })
+    {
+        Shape sh;
+        sh.a = 0; sh.c = 1; sh.pw = width;
+        constexpr int count = 16384;
+        for (bool alpha : { false, true })
+        {
+            sh.alpha = alpha;
+            double dc = 0, re = 0, im = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                const double phase = (i + 0.5) / count;
+                const double x = sh.at (phase);
+                dc += x;
+                re += x * std::cos (2 * kPi * phase);
+                im += x * std::sin (2 * kPi * phase);
+            }
+            const double fundamental = 2 * std::hypot (re, im) / count;
+            if (std::abs (dc / count) > 1e-8 || (alpha && fundamental < 0.01)
+                || (! alpha && width == 0.5 && fundamental > 1e-8)) ++fails;
+        }
+    }
+    // Liikkuvan avausreunan hyppy kulkee molempiin suuntiin.
+    {
+        Shape sh;
+        sh.a = 0; sh.c = 1; sh.alpha = true;
+        for (bool forward : { false, true })
+        {
+            sh.pw = forward ? 0.42 : 0.38;
+            double before = 0, after = 0;
+            sh.edges (0.299, 0.301, 0.002, 0, before, after, forward ? 0.38 : 0.42);
+            if (std::abs (before - (forward ? 0.06 : -0.06)) > 1e-8 || std::abs (before + after) > 1e-8) ++fails;
+        }
+    }
 
     // Loiste toimii itsenäisesti myös yhdellä äänellä. Leveys nollassa summa pysyy keskellä.
     {

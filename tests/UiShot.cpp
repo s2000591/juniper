@@ -10,10 +10,11 @@ int main (int argc, char** argv)
     if (argc > 2) proc.setCurrentProgram (juce::String (argv[2]).getIntValue());
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setSize (ed->getWidth() * 100 / 85, ed->getHeight() * 100 / 85);
+    if (argc > 3 && juce::String (argv[3]) == "full")
+        static_cast<JuniperEditor*> (ed.get())->showFullForSnapshot();
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
     juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "ui.png"));
     out.deleteFile();
     juce::FileOutputStream os (out);
-    juce::PNGImageFormat().writeImageToStream (img, os);
-    return 0;
+    return os.openedOk() && juce::PNGImageFormat().writeImageToStream (img, os) ? 0 : 1;
 }
