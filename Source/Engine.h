@@ -812,6 +812,8 @@ public:
         fs = sampleRate;
         for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i);
         for (auto& d : dist) d.prepare (fs);
+        for (auto& channel : distDl) channel.fill (0.0f);
+        distDw = 0;
         sat.setFixedLatency (true); sat.prepare (fs);
         chorus.prepare (fs);
         exciter.prepare (fs);
