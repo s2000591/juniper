@@ -53,6 +53,7 @@ public:
     ~JuniperEditor() override;
    #if defined (JP_NO_PLUGIN_ENTRY)
     void showFullForSnapshot() { view = 3; showPage (false); }
+    bool testHandles();
     void showEnvForSnapshot() { view = 4; showPage (true); }
     void showToneForSnapshot() { selectLayer (true); view = 1; showPage (true); }
    #endif
@@ -64,6 +65,14 @@ private:
     {
         JuniperEditor* owner = nullptr;
         void paint (juce::Graphics& g) override { owner->paintContent (g); }
+        void mouseMove (const juce::MouseEvent& e) override { owner->hoverPoint (e.position); }
+        void mouseDown (const juce::MouseEvent& e) override { owner->beginPoint (e.position); }
+        void mouseDrag (const juce::MouseEvent& e) override { owner->dragPoint (e.position); }
+        void mouseUp (const juce::MouseEvent& e) override { owner->endPoint(); owner->hoverPoint (e.position); }
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            if (!owner->timeParam && !owner->levelParam) owner->hoverPoint ({-1,-1});
+        }
     };
     struct Fader
     {
@@ -132,6 +141,18 @@ private:
     bool overview = true;
     std::vector<std::pair<std::atomic<float>*, float>> displayed;
     void showPage (bool);
+    int hot = -1;
+    juce::Point<float> dragOrigin;
+    float dragSpan = 0, dragLevel = 0;
+    juce::RangedAudioParameter *timeParam = nullptr, *levelParam = nullptr;
+    void hoverPoint (juce::Point<float>);
+    void beginPoint (juce::Point<float>);
+    void dragPoint (juce::Point<float>);
+    void endPoint();
+    std::array<float,7> lastResponse {};
+    juce::Path responsePath;
+    void response (juce::Graphics&,juce::Rectangle<float>);
+    uint32_t previous[2][2] {};
     void envelopes (juce::Graphics*);
     void paintOverview (juce::Graphics&);
     juce::ComboBox presetBox;

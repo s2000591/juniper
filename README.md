@@ -7,6 +7,14 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Näytöt · 0.12.0
+
+**Verhot** näyttää muokattavan kerroksen ENV 1:n ja ENV 2:n. Vedä rengasta vaakasuunnassa säätääksesi aikaa ja pystysuunnassa säätääksesi väli- tai pitotasoa. Nousuhuippu ja vapautuksen pää liikkuvat vaakasuunnassa, pidon loppu pystysuunnassa. Väliaika-liuku ottaa ylimääräisen pisteen käyttöön ja poistaa sen. Isoissa näytöissä kunkin vaiheen leveys kasvaa logaritmisesti. Yläpalkin A/B-vertailu on lineaarinen. Pidon leveys on vakio.
+
+Valopiste näyttää kerroksen viimeksi alkaneen aktiivisen äänen vaiheen ja todellisen verhotason. Kesken nousun vapautettu nuotti, analogisuus ja morph voivat erottaa sen peruskäyrästä. Äänimoottorista luetaan vain pisteiden koordinaatit.
+
+**Soitto** näyttää pääsuotimen arvioidun vasteen 20 Hz – 20 kHz (pystyasteikko +18 … −54 dB). Se perustuu erillisen suodinmallin pieneen impulssiin ilman nuottikohtaista modulaatiota, HPF:ää tai efektejä. Epälineaariset ja ajassa muuttuvat mallit reagoivat eri tavoin eri tulotasoilla. Efektinäytön palkit näyttävät säätöjen määrät.
+
 ## Verhot · 0.11.0
 
 Avaa **113 Alpha: Aallokko** ja valitse **Verhot**. Ylhäällä ENV 1 ohjaa mm. suodinta ja FM:ää, alhaalla ENV 2 äänenvoimakkuutta. Väliaika lisää nousuhuipun jälkeen lineaarisen siirtymän välitasolle. Tasaus vie siitä pitotasolle. Kokeile välitasoa pidon alapuolella saadaksesi toisen nousun. Alle 1 ms ohittaa välivaiheen. Vapautus alkaa heti koskettimen noustessa.

@@ -38,6 +38,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    std::atomic<uint32_t> indicators[2][2] { { 0, 0 }, { 0, 0 } };
     std::atomic<int> voicesLit { 0 };   // käyttöliittymän ääni-LEDeille
     std::atomic<int> programChanged { 0 };
     // v0.8 MORPH: B-tila (arvot defs()-järjestyksessä); A = nykyiset säätimet

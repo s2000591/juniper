@@ -43,7 +43,14 @@ int main (int argc, char** argv)
         ed.reset (proc.createEditor());
         ed->setSize (bounds.getWidth(), bounds.getHeight());
         static_cast<JuniperEditor*> (ed.get())->showEnvForSnapshot();
+        proc.prepareToPlay (48000,256);
+        juce::AudioBuffer<float> audio (2,256);
+        juce::MidiBuffer notes;
+        notes.addEvent (juce::MidiMessage::noteOn (1,60,0.8f),0);
+        for (int i=0;i<164;++i) { proc.processBlock (audio,notes); notes.clear(); }
+        if (!proc.indicators[0][0].load() || !proc.indicators[0][1].load()) return 4;
         if (!save ("Juniper-verhot.png")) return 3;
+        if (!static_cast<JuniperEditor*> (ed.get())->testHandles()) return 5;
     }
     return 0;
 }

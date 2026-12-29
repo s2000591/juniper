@@ -322,6 +322,22 @@ struct Dco
 struct Env
 {
     enum Stage { Idle, Attack, Middle, Decay, Release } st = Idle;
+    // Display position: phase number plus normalized time within that phase.
+    uint64_t ticks = 0;
+    double displayRate = 48000;
+    float position (const Adsr& shape) const
+    {
+        const double seconds = (double) ticks / displayRate;
+        auto fraction = [seconds] (float time) { return (float) std::min (0.99999, seconds / std::max (0.0005, (double) time)); };
+        switch (st)
+        {
+            case Attack: return fraction (shape.a);
+            case Middle: return 1 + (float) middlePos;
+            case Decay: return seconds < shape.d ? 2 + fraction (shape.d) : 3.5f;
+            case Release: return 4 + fraction (shape.r);
+            default: return -1;
+        }
+    }
     double middleStep = 0, middlePos = 0, middleLevel = 0;
     double v = 0.0, kA = 0.01, kD = 0.001, kR = 0.001, sus = 0.8;
     void set (const Adsr& e, double fs, double scale)
@@ -329,20 +345,21 @@ struct Env
         auto k = [&] (double t, double div) { return 1.0 - std::exp (-1.0 / (std::max (0.0005, t * scale / div) * fs)); };
         kA = k (e.a, 1.466); kD = k (e.d, 4.6); kR = k (e.r, 4.6); sus = e.s;
         middleStep = e.midTime >= 0.001f ? 1.0 / (e.midTime * scale * fs) : 0;
-        middleLevel = e.midLevel;
+        middleLevel = e.midLevel; displayRate = fs * scale;
     }
-    void gateOn() { st = Attack; }
-    void gateOff() { if (st != Idle) st = Release; }
+    void gateOn() { st = Attack; ticks = 0; }
+    void gateOff() { if (st != Idle && st != Release) { st = Release; ticks = 0; } }
     double tick()
     {
+        ++ticks;
         switch (st)
         {
-            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; middlePos = 0; st = middleStep > 0 ? Middle : Decay; } break;
+            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; middlePos = 0; ticks = 0; st = middleStep > 0 ? Middle : Decay; } break;
             case Middle:
-                if (middleStep == 0) { st = Decay; break; }
+                if (middleStep == 0) { ticks = 0; st = Decay; break; }
                 v += (middleLevel - v) * std::min (1.0, middleStep / (1.0 - middlePos));
                 middlePos += middleStep;
-                if (middlePos >= 1.0 - 1e-10) st = Decay;
+                if (middlePos >= 1.0 - 1e-10) { ticks = 0; st = Decay; }
                 break;
             case Decay: v += (sus - v) * kD; break;
             case Release: v -= v * kR; if (v < 1.0e-5) { v = 0.0; st = Idle; } break;
@@ -496,6 +513,7 @@ public:
     bool isReleased() const { return state == On && released; }
     bool isFading() const { return state == Fading; }
     int note() const { return curNote; }
+    const Env& envelope (int index) const { return index == 0 ? env1 : env2; }
     double level() const { return env2.v; }
     long age() const { return startedAt; }
     bool sustained = false;
@@ -997,6 +1015,13 @@ public:
         for (auto& v : voices) v.render (L, R, n, c);
 
     }
+    const Voice* latest() const
+    {
+        const Voice* last = nullptr;
+        for (const auto& voice : voices)
+            if (!voice.isOff() && !voice.isFading() && (!last || voice.age() > last->age())) last = &voice;
+        return last;
+    }
     int activeVoices() const
     {
         int a = 0;
@@ -1243,6 +1268,24 @@ public:
         }
     }
 
+    // Read on the audio thread only. Pack each point into one lock-free word.
+    std::array<uint32_t,2> indicators (bool second) const
+    {
+        std::array<uint32_t,2> points {};
+        if (second && !p.layerOn) return points;
+        if (auto* voice = (second ? b : a).latest())
+        {
+            const auto& patch = second ? layerB : p;
+            for (int i=0; i<2; ++i)
+            {
+                const auto& env = voice->envelope (i);
+                const auto pos = env.position (i ? patch.env2 : patch.env1);
+                if (pos >= 0)
+                    points[(size_t)i] = ((1u + (uint32_t)(pos * 10000)) << 16) | (uint32_t)(env.v * 65535);
+            }
+        }
+        return points;
+    }
     int activeVoices() const { return a.activeVoices() + b.activeVoices(); }
 
 private:

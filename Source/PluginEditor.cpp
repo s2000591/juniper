@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include <list>
+#include <juce_dsp/juce_dsp.h>
 
 using namespace juce;
 
@@ -18,6 +19,41 @@ constexpr int kHeader = 166, kRowH = 204, kBarH = 22, kStripH = 48, kLabelH = 18
 constexpr int kStep = 13;        // valikon ◀ ▶ -kolmion leveys
 
 Font uiFont (float size, bool bold = true) { return Font (FontOptions (size, bold ? Font::bold : Font::plain)); }
+const Colour phosphor (0xff81f4f3);
+
+void glass (Graphics& g, Rectangle<float> box)
+{
+    g.setColour (Colour (0xff646467));
+    g.fillRoundedRectangle (box.expanded (4).translated (0,1), 6);
+    g.setColour (Colour (0xff08090a));
+    g.fillRoundedRectangle (box.expanded (4), 6);
+    g.setGradientFill (ColourGradient (Colour (0xff040c10), 0, box.getY(),
+                                        Colour (0xff103333), 0, box.getBottom(), false));
+    g.fillRoundedRectangle (box, 3);
+    g.setColour (phosphor.withAlpha (0.055f));
+    for (int x = (int)box.getX()+2; x < box.getRight(); x+=4)
+        g.drawVerticalLine (x,box.getY(),box.getBottom());
+    for (int y = (int)box.getY()+2; y < box.getBottom(); y+=4)
+        g.drawHorizontalLine (y,box.getX(),box.getRight());
+    Path shine;
+    shine.startNewSubPath (box.getX(),box.getY());
+    shine.lineTo (box.getRight(),box.getY());
+    shine.lineTo (box.getRight(),box.getY()+0.24f*box.getHeight());
+    shine.lineTo (box.getX(),box.getY()+0.50f*box.getHeight());
+    shine.closeSubPath();
+    g.setColour (Colours::white.withAlpha (0.036f));
+    g.fillPath (shine);
+}
+
+void traceLine (Graphics& g, const Path& path, Colour colour, float width)
+{
+    for (int n : { 4, 2, 1, 0 })
+    {
+        g.setColour (n ? colour.withAlpha (0.11f/n) : colour);
+        g.strokePath (path,PathStrokeType (width + n*2.0f,PathStrokeType::curved,PathStrokeType::rounded));
+    }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -53,35 +89,45 @@ void JuniperLook::drawLinearSlider (Graphics& g, int x, int y, int w, int h, flo
         return;
     }
     const float alpha = s.isEnabled() ? 1.0f : 0.35f;
-    const float cx = x + w * 0.5f + 3.0f;
-    const float top = (float) y, bot = (float) (y + h);
-
-    // asteikko 0..10 vasemmalla (Junon tyyliin)
-    const bool bipolar = s.getMinimum() < 0 && s.getMaximum() > 0;
-    for (int i = 0; i <= 10; ++i)
+    const float cx = x + w * 0.5f;
+    const float top = (float)y, bot = (float)(y+h);
+    const bool small = s.getWidth() < 50;
+    const float half = small ? 12.0f : 18.0f, height = small ? 15.0f : 23.0f;
+    const auto accent = s.findColour (Slider::thumbColourId).brighter (0.35f);
+    const Rectangle<float> well (cx-half-2, top-7, 2*half+4, bot-top+14);
+    g.setColour (Colour (0xff59595a).withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (well.translated (0,1.3f),2);
+    g.setColour (Colour (0xff09090b).withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (well,2);
+    g.setGradientFill (ColourGradient (Colour (0xff101012),well.getX(),top,Colour (0xff222226),cx,top,false));
+    g.fillRect (well.reduced (2));
+    g.setColour (Colour (0xff050506));
+    g.fillRect (cx-3,top-5,6.0f,bot-top+10);
+    for (int i=0;i<=10;++i)
     {
-        const float ty = bot - (bot - top) * i / 10.0f;
-        const bool major = i == 0 || i == 10 || i == 5;
-        g.setColour ((bipolar && i == 5 ? ink : tick).withMultipliedAlpha (alpha));
-        g.fillRect (cx - (major ? 16.0f : 13.0f), ty - 0.5f, major ? 7.0f : 4.0f, 1.0f);
+        const float ty = top + (bot-top)*i/10;
+        const bool major = i%5==0;
+        const float len = major ? (small ? 6.0f : 10.0f) : (small ? 3.0f : 5.0f);
+        g.setColour ((major ? cream : creamDark).withAlpha (alpha*(major ? 0.88f : 0.5f)));
+        for (int sign : { -1, 1 })
+            g.fillRect (cx+sign*(half+4+(sign<0 ? len : 0)),ty-0.65f,len,1.3f);
     }
-    // ura
-    g.setColour (slotC.withMultipliedAlpha (alpha));
-    g.fillRoundedRectangle (cx - 2.5f, top - 4.0f, 5.0f, bot - top + 8.0f, 2.0f);
-    g.setColour (Colour (0xff3a3a3d).withMultipliedAlpha (alpha));
-    g.drawRoundedRectangle (cx - 3.0f, top - 4.5f, 6.0f, bot - top + 9.0f, 2.5f, 0.8f);
+    const Rectangle<float> cap (cx-half,pos-height*0.5f,half*2,height);
+    g.setColour (Colours::black.withAlpha (0.75f*alpha));
+    g.fillRoundedRectangle (cap.translated (0,3).expanded (1),2);
+    ColourGradient face (Colour (0xff77777a),cx,cap.getY(),Colour (0xff121215),cx,cap.getBottom(),false);
+    face.addColour (0.16,Colour (0xff47474c));
+    face.addColour (0.50,Colour (0xff303035));
+    face.addColour (0.76,Colour (0xff404045));
+    g.setGradientFill (face);
+    g.fillRoundedRectangle (cap,2);
+    g.setColour (Colours::white.withAlpha (0.18f));
+    g.drawHorizontalLine (roundToInt (cap.getY()+1),cap.getX()+2,cap.getRight()-2);
+    g.setColour (slotC);
+    g.fillRect (cap.getX()+1,pos-2,cap.getWidth()-2,4.0f);
+    g.setColour (accent.withMultipliedAlpha (alpha));
+    g.fillRect (cap.getX()+2,pos-1.4f,cap.getWidth()-4,2.8f);
 
-    // nuppi: tumma grafiitti, raidan värinen viiva (ei kirkuvan vaalea)
-    const Rectangle<float> cap (cx - 10.0f, pos - 6.0f, 20.0f, 12.0f);
-    g.setColour (Colours::black.withAlpha (0.5f * alpha));
-    g.fillRoundedRectangle (cap.translated (0.0f, 2.0f), 2.0f);
-    g.setGradientFill (ColourGradient (capTop.withMultipliedAlpha (alpha), cap.getX(), cap.getY(),
-                                       capBot.withMultipliedAlpha (alpha), cap.getX(), cap.getBottom(), false));
-    g.fillRoundedRectangle (cap, 2.0f);
-    g.setColour (Colour (0xff5e5d63).withMultipliedAlpha (alpha));
-    g.drawRoundedRectangle (cap, 2.0f, 0.8f);
-    g.setColour (s.findColour (Slider::thumbColourId).withMultipliedAlpha (alpha));
-    g.fillRect (cap.getX() + 2.0f, pos - 1.0f, cap.getWidth() - 4.0f, 2.0f);
 }
 
 void JuniperLook::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& box)
@@ -125,6 +171,17 @@ void JuniperLook::drawButtonBackground (Graphics& g, Button& b, const Colour&, b
     g.setGradientFill (ColourGradient (down ? base.darker() : over ? base.brighter (0.15f) : base,
                                        0, r.getY(), base.darker (0.28f), 0, r.getBottom(), false));
     g.fillRoundedRectangle (r, 2.0f);
+    g.setColour (Colours::black.withAlpha (0.36f));
+    g.fillRoundedRectangle (r.withTrimmedTop (r.getHeight()-3),1);
+    g.setColour (Colours::white.withAlpha (down ? 0.1f : 0.48f));
+    g.drawHorizontalLine (1,2.0f,r.getRight()-2);
+    if (b.getToggleState())
+    {
+        g.setColour (Colour (0xff793518));
+        g.fillRoundedRectangle (r.getCentreX()-9, 2.5f,18,3,1);
+        g.setColour (Colour (0xffffe8b3));
+        g.fillRoundedRectangle (r.getCentreX()-8, 3,16,2,1);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -540,11 +597,12 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     getConstrainer()->setFixedAspectRatio ((double) contentW / contentH);
     setResizeLimits (contentW * 55 / 100, contentH * 55 / 100, contentW * 3 / 2, contentH * 3 / 2);
     setSize (contentW * 85 / 100, contentH * 85 / 100);
-    startTimerHz (20);
+    startTimerHz (30);
 }
 
 JuniperEditor::~JuniperEditor()
 {
+    endPoint();
     setLookAndFeel (nullptr);
 }
 
@@ -671,6 +729,7 @@ String JuniperEditor::keyFor (const String& id) const
 void JuniperEditor::selectLayer (bool second)
 {
     if (editingB == second) return;
+    endPoint();
     editingB = second;
     layerA.setToggleState (! second, dontSendNotification);
     layerB.setToggleState (second, dontSendNotification);
@@ -705,54 +764,88 @@ struct Contour
 {
     float a, m, level, d, s, r;
     float duration() const { return a + m + d + r; }
-    void draw (Graphics& g, Rectangle<float> box, Colour colour, float total, bool detail, float thickness) const
+    // A logarithmic scale lets millisecond attacks and long releases share a display.
+    float unit() const { return m > 0 ? 0.215f : 0.285f; }
+    float span (float seconds) const
     {
-        const float k = box.getWidth() * 0.8f / total;
-        float x = box.getX(), y = box.getBottom();
-        Path line;
-        line.startNewSubPath (x, y);
-        auto segment = [&] (float w, float target, float rate, const char* label)
+        return 0.035f + (unit()-0.035f)*std::log1p (seconds*1000)/std::log1p (15000.0f);
+    }
+    float timeFor (float width) const
+    {
+        return std::expm1 (jlimit (0.0f,1.0f,(width-0.035f)/(unit()-0.035f))*std::log1p (15000.0f))/1000;
+    }
+    using Nodes = std::array<Point<float>,6>;
+    Nodes nodes (Rectangle<float> box, float total, bool detail) const
+    {
+        Nodes result {};
+        const float widths[] = { a,m,d,0,r }, levels[] = { 1,level,s,s,0 };
+        result[0] = {box.getX(),box.getBottom()};
+        for (int i=0;i<5;++i)
         {
-            if (detail)
-            {
-                g.setColour (colour.withAlpha (0.18f));
-                g.drawVerticalLine (roundToInt (x), box.getY(), box.getBottom());
-                if (w > 50)
-                {
-                    g.setColour (cream);
-                    g.setFont (uiFont (14));
-                    g.drawText (jp::u8 (label), roundToInt (x), roundToInt (box.getBottom())+4, roundToInt (w), 20, Justification::centred);
-                }
-            }
-            const float dest = box.getBottom() - target * box.getHeight();
-            for (int n = 1; n <= 32; ++n)
-            {
-                const float t = n / 32.0f;
-                const float z = rate == 0 ? t : (1 - std::exp (-rate * t)) / (1 - std::exp (-rate));
-                line.lineTo (x + w*t, y + z*(dest-y));
-            }
-            x += w;
-            y = dest;
-            if (detail)
-            {
-                g.setColour (colour);
-                g.fillEllipse (x-4, y-4, 8, 8);
-            }
-        };
-        segment (a*k, 1, 1.466f, "Nousu");
-        if (m > 0) segment (m*k, level, 0, "Väli");
-        segment (d*k, s, 4.6f, "Tasaus");
-        segment (box.getWidth()*0.2f, s, 0, "Pito");
-        segment (r*k, 0, 4.6f, "Vapautus");
-        if (detail)
-        {
-            Path fill (line);
-            fill.closeSubPath();
-            g.setGradientFill (ColourGradient (colour.withAlpha (0.25f), 0, box.getY(), colour.withAlpha (0.02f), 0, box.getBottom(), false));
-            g.fillPath (fill);
+            float width = detail ? span (widths[i]) : widths[i]*0.8f/total;
+            if (i==1 && !m) width=0;
+            if (i==3) width=detail ? 0.14f : 0.20f;
+            result[(size_t)i+1] = { result[(size_t)i].x+box.getWidth()*width,box.getBottom()-box.getHeight()*levels[i] };
+            if (i==1 && !m) result[2]=result[1];
         }
-        g.setColour (colour);
-        g.strokePath (line, PathStrokeType (thickness));
+        return result;
+    }
+    void draw (Graphics& g, Rectangle<float> box, Colour colour, float total, bool detail, float thickness,
+               uint32_t live=0, int hover=-1) const
+    {
+        const auto pts=nodes (box,total,detail);
+        Path line;
+        line.startNewSubPath (pts[0]);
+        const float rates[] = { 1.466f,0,4.6f,0,4.6f };
+        const char* labels[] = { "Nousu","Väli","Tasaus","Pito","Vapautus" };
+        for (int i=0;i<5;++i)
+        {
+            if (i==1 && !m) continue;
+            const auto from=pts[(size_t)i], to=pts[(size_t)i+1];
+            if (detail)
+            {
+                g.setColour (colour.withAlpha (0.16f));
+                g.drawVerticalLine (roundToInt (from.x),box.getY(),box.getBottom());
+                g.setColour (colour.withAlpha (0.85f));
+                g.setFont (uiFont (14));
+                g.drawFittedText (jp::u8 (labels[i]),roundToInt (from.x),roundToInt (box.getBottom()+5),
+                                  roundToInt (to.x-from.x),18,Justification::centred,1);
+            }
+            const float rate=rates[i];
+            for (int n=1;n<=32;++n)
+            {
+                const float t=n/32.0f;
+                const float z=rate==0 ? t : (1-std::exp (-rate*t))/(1-std::exp (-rate));
+                line.lineTo (from.x+t*(to.x-from.x),from.y+z*(to.y-from.y));
+            }
+        }
+        traceLine (g,line,colour,thickness);
+        if (detail)
+            for (int i=1;i<=5;++i)
+            {
+                if (i==2 && !m) continue;
+                const auto p=pts[(size_t)i];
+                const float radius=hover==i ? 9.0f : 6.3f;
+                const Rectangle<float> circle (p.x-radius,p.y-radius,2*radius,2*radius);
+                g.setColour (hover==i ? cOrange : lcdBg);
+                g.fillEllipse (circle);
+                g.setColour (hover==i ? Colours::white : colour);
+                g.drawEllipse (circle,2.0f);
+            }
+        if (live)
+        {
+            const float phase=((live>>16)-1)*0.0001f;
+            const auto idx=(size_t)jlimit (0,4,(int)phase);
+            const float x=pts[idx].x+(phase-(float)idx)*(pts[idx+1].x-pts[idx].x);
+            const float y=box.getBottom()-box.getHeight()*(live&65535)/65535.0f;
+            const float radius=detail ? 5.0f : 3.0f;
+            for (int i : { 3,2,1 })
+            {
+                const float b=radius*i;
+                g.setColour (i==1 ? Colours::white : colour.withAlpha (0.32f/i));
+                g.fillEllipse (x-b,y-b,2*b,2*b);
+            }
+        }
     }
 };
 
@@ -763,6 +856,161 @@ Contour contour (JuniperProcessor& proc, bool second, int index)
     const float mid = read ("midTime");
     return { read ("a"), mid < 0.001f ? 0 : mid, read ("midLevel"), read ("d"), read ("s"), read ("r") };
 }
+}
+
+namespace
+{
+Rectangle<int> envArea (int row, bool dual, int width, int height)
+{
+    auto area = groupArea (row*3,width,height);
+    const int usable = width - 2*kMargin - kGap;
+    const int left = roundToInt (0.60f*usable);
+    if (dual) area.setX (kMargin+left+kGap);
+    area.setWidth (dual ? usable-left : left);
+    return area;
+}
+Rectangle<int> envScreen (Rectangle<int> area)
+{
+    return area.reduced (22,0).withTrimmedTop (52).withHeight (140);
+}
+Rectangle<float> envPlot (Rectangle<int> area)
+{
+    return envScreen (area).reduced (18,14).withTrimmedBottom (19).toFloat();
+}
+}
+
+void JuniperEditor::hoverPoint (Point<float> pt)
+{
+    int next = -1;
+    float best = 17;
+    if (view==4)
+        for (int row=0; row<2; ++row)
+        {
+            const auto shape=contour (proc,editingB,row+1);
+            const auto pts=shape.nodes (envPlot (envArea (row,false,contentW,contentH)),shape.duration(),true);
+            for (int i=1;i<=5;++i)
+            {
+                if (i==2 && !shape.m) continue;
+                const float distance=pt.getDistanceFrom (pts[(size_t)i]);
+                if (distance<best) { next=10*row+i; best=distance; }
+            }
+        }
+    if (next==hot) return;
+    hot=next;
+    content.setMouseCursor (hot<0 ? MouseCursor::NormalCursor : hot%10==4 ? MouseCursor::UpDownResizeCursor :
+        (hot%10==1 || hot%10==5) ? MouseCursor::LeftRightResizeCursor : MouseCursor::DraggingHandCursor);
+    content.repaint();
+}
+
+void JuniperEditor::beginPoint (Point<float> pt)
+{
+    endPoint();
+    hoverPoint (pt);
+    if (hot<0) return;
+    const int row=hot/10, node=hot%10;
+    const auto shape=contour (proc,editingB,row+1);
+    const auto box=envPlot (envArea (row,false,contentW,contentH));
+    const auto pts=shape.nodes (box,shape.duration(),true);
+    dragOrigin=pt;
+    dragSpan=(pts[(size_t)node].x-pts[(size_t)node-1].x)/box.getWidth();
+    dragLevel=node==2 ? shape.level : shape.s;
+    const String prefix=row ? "e2" : "e1";
+    const char* timeIds[] = { "", "a", "midTime", "d", "", "r" };
+    if (node!=4) timeParam=proc.apvts.getParameter (keyFor (prefix+timeIds[node]));
+    if (node>=2 && node<=4) levelParam=proc.apvts.getParameter (keyFor (prefix+(node==2 ? "midLevel" : "s")));
+    for (auto* p : {timeParam,levelParam}) if (p) p->beginChangeGesture();
+}
+
+void JuniperEditor::dragPoint (Point<float> pt)
+{
+    if (!timeParam && !levelParam) return;
+    const auto box=envPlot (envArea (hot/10,false,contentW,contentH));
+    const auto delta=pt-dragOrigin;
+    if (timeParam)
+    {
+        const auto shape=contour (proc,editingB,hot/10+1);
+        const auto seconds=jmax (hot%10==2 ? 0.001f : 0.0f,shape.timeFor (dragSpan+delta.x/box.getWidth()));
+        timeParam->setValueNotifyingHost (timeParam->convertTo0to1 (seconds));
+    }
+    if (levelParam) levelParam->setValueNotifyingHost (jlimit (0.0f,1.0f,dragLevel-delta.y/box.getHeight()));
+    content.repaint();
+}
+
+#if JP_NO_PLUGIN_ENTRY
+bool JuniperEditor::testHandles()
+{
+    const auto box = envPlot (envArea (0,false,contentW,contentH));
+    const auto env = contour (proc,false,1);
+    const auto pts = env.nodes (box,env.duration(),true);
+    beginPoint (pts[2]);
+    dragPoint (pts[2].translated (10,-10));
+    endPoint();
+    const auto changed = contour (proc,false,1);
+    hoverPoint ({-1,-1});
+    return changed.m>env.m && changed.level>env.level;
+}
+#endif
+
+void JuniperEditor::endPoint()
+{
+    for (auto* p : {timeParam,levelParam}) if (p) p->endChangeGesture();
+    timeParam=levelParam=nullptr;
+}
+
+// Fixed small-signal measurement. Never touch the playing voices from the UI.
+void JuniperEditor::response (Graphics& g, Rectangle<float> box)
+{
+    auto read = [this] (const char* id) { return proc.apvts.getRawParameterValue (keyFor (id))->load(); };
+    const float rate=proc.getSampleRate()>0 ? (float)proc.getSampleRate() : 48000.0f;
+    const std::array<float,7> params { read ("ftype"),read ("cutoff"),read ("reso"),read ("drive"),
+                                       read ("luonne"),read ("analog"),rate };
+    if (params!=lastResponse)
+    {
+        ScopedNoDenormals noDenormals;
+        lastResponse=params;
+        constexpr int count=4096;
+        dsp::FFT fft (12);
+        std::vector<float> impulse (count*2);
+        // Same initial state and seed for both runs to subtract idle noise.
+        for (int pass=0;pass<2;++pass)
+        {
+            auto f=std::make_unique<jp::VoiceFilter>();
+            f->prepare (rate,1);
+            f->setType (roundToInt (params[0]));
+            f->set (params[1],params[2],params[3],params[4],params[5]);
+            for (int n=-512;n<count;++n)
+            {
+                const double y=f->process (n==0 && pass ? 0.05f : 0.0f);
+                if (n>=0 && std::isfinite (y)) impulse[(size_t)n]+=(float)y*(pass ? 20.0f : -20.0f);
+            }
+        }
+        fft.performFrequencyOnlyForwardTransform (impulse.data(),true);
+        responsePath.clear();
+        for (int i=0;i<=320;++i)
+        {
+            const float x=i/320.0f;
+            const float bin=jmin (2047.99f,20.0f*std::pow (1000.0f,x)*count/rate);
+            const size_t n=(size_t)bin;
+            const float magnitude=impulse[n]+(impulse[n+1]-impulse[n])*(bin-(float)n);
+            const float db=Decibels::gainToDecibels (std::isfinite (magnitude) ? magnitude : 0.0f);
+            const float y=jlimit (0.0f,1.0f,(18-db)/72);
+            if (i==0) responsePath.startNewSubPath (x,y); else responsePath.lineTo (x,y);
+        }
+    }
+    g.setColour (phosphor.withAlpha (0.28f));
+    g.drawHorizontalLine (roundToInt (box.getY()+box.getHeight()*0.25f),box.getX(),box.getRight());
+    g.setFont (uiFont (13));
+    for (int hz : { 100,1000,10000 })
+    {
+        const int x=roundToInt (box.getX()+box.getWidth()*std::log10 (hz/20.0f)/3);
+        g.setColour (phosphor.withAlpha (0.2f));
+        g.drawVerticalLine (x,box.getY(),box.getBottom());
+        g.setColour (phosphor);
+        g.drawText (hz==100 ? "100 Hz" : hz==1000 ? "1 k" : "10 k",x-28,roundToInt (box.getBottom()),56,18,Justification::centred);
+    }
+    Path curve (responsePath);
+    curve.applyTransform (AffineTransform::scale (box.getWidth(),box.getHeight()).translated (box.getX(),box.getY()));
+    traceLine (g,curve,phosphor,1.9f);
 }
 
 // The same geometry drives both GUI layout and painting.
@@ -776,14 +1024,13 @@ void JuniperEditor::envelopes (Graphics* paint)
         const String prefix = row ? "e2" : "e1", osc = row ? "o2" : "o1";
         for (bool dual : { false, true })
         {
-            auto area = groupArea (3*row + (dual ? 2 : 0), contentW, contentH);
-            if (! dual) area.setWidth (area.getWidth()*2 + kGap);
+            const auto area = envArea (row,dual,contentW,contentH);
             const int x = area.getX(), y = area.getY();
             const auto colour = dual ? cYellow : tint;
             if (paint)
             {
                 auto& g = *paint;
-                g.setColour (Colour (0xff242529));
+                g.setGradientFill (ColourGradient (Colour (0xff38393c),0,(float)y,Colour (0xff222326),0,(float)area.getBottom(),false));
                 g.fillRoundedRectangle (area.toFloat(), 6);
                 g.setColour (colour);
                 g.fillRect (x+1, y+1, area.getWidth()-2, 5);
@@ -796,10 +1043,9 @@ void JuniperEditor::envelopes (Graphics* paint)
                     read (osc+"dual") == 0 ? String ("PERUS") : String (roundToInt (read (osc+"harm"))) + " x")
                     : (env.m > 0 ? String ("ALPHA") : String ("ADSR"));
                 g.drawText (mode, area.getRight()-123, y+12, 102, 30, Justification::centredRight);
-                const auto display = area.reduced (16,0).withTrimmedTop (48).withHeight (152);
-                g.setColour (lcdBg);
-                g.fillRoundedRectangle (display.toFloat(), 5);
-                const auto plot = display.reduced (16, 12).withTrimmedBottom (23).toFloat();
+                const auto display = envScreen (area);
+                glass (g,display.toFloat());
+                const auto plot = envPlot (area);
                 g.setColour (lcdInk.withAlpha (0.10f));
                 for (int n = 0; n <= 4; ++n)
                     g.drawHorizontalLine (roundToInt (plot.getY()+plot.getHeight()*n/4),plot.getX(),plot.getRight());
@@ -818,18 +1064,19 @@ void JuniperEditor::envelopes (Graphics* paint)
                         const float yy = plot.getCentreY() - (float) sh.at (t) * 0.46f * plot.getHeight() / (1.0f+(float)sh.partial);
                         if (!n) wave.startNewSubPath (xx,yy); else wave.lineTo (xx,yy);
                     }
-                    g.setColour (colour);
-                    g.strokePath (wave, PathStrokeType (2.4f));
+                    traceLine (g,wave,phosphor,2.1f);
+                    g.setColour (phosphor);
                     g.setFont (uiFont (15));
                     g.drawText (!sh.d ? jp::u8 ("Nosta Sini-liukua") : jp::u8 ("Sinin perusmuoto ennen PWM- ja FM-ohjausta"),
-                                display.withTrimmedTop (122), Justification::centred);
+                                display.withTrimmedTop (111), Justification::centred);
                 }
                 else
                 {
-                    env.draw (g, plot, tint, env.duration(), true, 2.8f);
+                    env.draw (g,plot,phosphor,env.duration(),true,2.2f,
+                              proc.indicators[editingB][row].load(), hot-row*10);
                     g.setFont (uiFont (15));
                     g.setColour (creamDark);
-                    g.drawText (row ? jp::u8 ("VCA    /    Pidon kesto riippuu koskettimesta") :
+                    g.drawText (row ? jp::u8 ("Vedä pisteitä   /   Aika vaaka-akselilla") :
                         jp::u8 ("Suodin  ") + jp::formatValue (jp::fmBi, read ("envAmt")) + "     FM  " + jp::formatValue (jp::fmBi, read ("fmEnv"))
                         + "     Loiste  " + jp::formatValue (jp::fmPct, read ("shine")), x+310, y+12, area.getWidth()-440, 30, Justification::centred);
                 }
@@ -846,7 +1093,7 @@ void JuniperEditor::envelopes (Graphics* paint)
                 auto* slider = byId.at (id);
                 if (! paint)
                 {
-                    slider->setBounds (left+w/2-30, y+244, 60, area.getHeight()-292);
+                    slider->setBounds (left+w/2-35, y+236, 70, area.getHeight()-280);
                     slider->setVisible (true);
                     continue;
                 }
@@ -854,7 +1101,7 @@ void JuniperEditor::envelopes (Graphics* paint)
                 const bool inactive = ! dual && j == 2 && !env.m;
                 g.setColour (inactive ? dim : ink);
                 g.setFont (uiFont (17));
-                g.drawText (jp::u8 (dual ? oscNames[j] : envNames[j]), left,y+209,w,28,Justification::centred);
+                g.drawText (jp::u8 (dual ? oscNames[j] : envNames[j]), left,y+201,w,28,Justification::centred);
                 g.setColour (inactive ? dim : colour);
                 g.setFont (uiFont (19));
                 String value = jp::formatValue (jp::findDef (id.toStdString())->fmt, read (id));
@@ -887,8 +1134,7 @@ void JuniperEditor::drawConsole (Graphics& g)
     const int amount = roundToInt (100 * proc.apvts.getRawParameterValue ("balance")->load());
     g.setColour (slotC);
     g.fillRoundedRectangle (222, 10, (float) right - 243, 86, 7);
-    g.setColour (lcdBg);
-    g.fillRoundedRectangle (226, 14, (float) right - 251, 78, 4);
+    glass (g,{226,14,(float) right - 251,78});
     g.setColour (lcdInk);
     g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 16, Font::bold)));
     const String state = enabled ? "A " + String (100 - amount) + "%    B " + String (amount) + "%" : "A 100%    B OFF";
@@ -906,7 +1152,7 @@ void JuniperEditor::drawConsole (Graphics& g)
     {
         if (second && ! enabled && ! editingB) continue;
         const auto colour = second ? lcdInk : cOrange.brighter (0.25f);
-        (second ? envB : envA).draw (g, { start,26,span,56 }, colour, length, false, editingB == second ? 2.6f : 1.4f);
+        (second ? envB : envA).draw (g, { start,26,span,56 }, colour, length, false, editingB == second ? 2.4f : 1.4f,proc.indicators[second][1].load());
         g.drawText (second ? "B" : "A", 647, second ? 57 : 23, 25, 21, Justification::centred);
 
     }
@@ -938,6 +1184,8 @@ void JuniperEditor::drawConsole (Graphics& g)
 
 void JuniperEditor::showPage (bool simple)
 {
+    endPoint();
+    hoverPoint ({-1,-1});
     overview = simple;
     for (auto& f : faders) f->slider.setVisible (false);
     for (int i = 0; i < 5; ++i) pages[i].setToggleState (i == view, dontSendNotification);
@@ -956,8 +1204,9 @@ void JuniperEditor::showPage (bool simple)
         for (int j = 0; j < 4; ++j)
         {
             auto* slider = byId.at (groups[view * 6 + i].ids[j]);
-            slider->setBounds (area.getX() + (2*j+1) * area.getWidth() / 8 - 30,
-                               area.getY() + 143, 60, area.getHeight() - 208);
+            const int extra = view==0 && i>=3 ? 73 : 0;
+            slider->setBounds (area.getX() + (2*j+1) * area.getWidth() / 8 - 35,
+                               area.getY() + 137+extra, 70, area.getHeight() - 195-extra);
             slider->setVisible (true);
         }
     }
@@ -1042,18 +1291,50 @@ void JuniperEditor::paintOverview (Graphics& g)
             g.drawText (view == 0 && i == 5 ? "FX" : (editingB ? "B" : "A"),
                         area.getRight()-52, y0+12, 32, 30, Justification::centredRight);
         }
-        const auto screen = area.reduced (16, 0).withTrimmedTop (50).withHeight (43);
-        g.setColour (lcdBg);
-        g.fillRoundedRectangle (screen.toFloat(), 3);
+        const bool large=view==0 && i>=3;
+        const auto screen = area.reduced (18, 0).withTrimmedTop (52).withHeight (large ? 116 : 43);
+        glass (g,screen.toFloat());
         g.setColour (lcdInk);
         g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 16, Font::bold)));
         auto textArea = screen.reduced (9, 1);
-        if ((view == 0 && (i == 3 || i == 4)) || (view == 2 && (i == 0 || i == 3)))
+        if (large)
+        {
+            textArea.setHeight (31);
+            const auto box=screen.reduced (13,0).withTrimmedTop (35).withTrimmedBottom (21).toFloat();
+            if (i==3) response (g,box);
+            else if (i==4)
+            {
+                const auto shape=contour (proc,editingB,2);
+                shape.draw (g,box,phosphor,shape.duration(),false,2.1f,proc.indicators[editingB][1].load());
+            }
+            else
+            {
+                const char* fxIds[] = { "excAmt","phAmt","dlMix","rvMix" };
+                const char* fxNames[] = { "EXC","PHASE","DELAY","REVERB" };
+                g.setFont (uiFont (14));
+                for (int n=0;n<4;++n)
+                {
+                    const float x=box.getX()+box.getWidth()*n/4;
+                    const float w=box.getWidth()/4-11;
+                    const int steps=roundToInt (val (fxIds[n])*10);
+                    for (int k=0;k<10;++k)
+                    {
+                        g.setColour (phosphor.withAlpha (k<steps ? 0.94f : 0.12f));
+                        g.fillRect (x+5,box.getBottom()-5.5f*(k+1),w,3.8f);
+                    }
+                    g.setColour (phosphor);
+                    g.drawText (fxNames[n],roundToInt (x),roundToInt (box.getBottom()),roundToInt(w)+10,18,Justification::centred);
+                }
+            }
+            g.setColour (phosphor);
+            g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(),16,Font::bold)));
+        }
+        else if (view == 2 && (i == 0 || i == 3))
         {
             const bool amp = view == 0 ? i == 4 : i == 3;
             const auto shape = contour (proc, editingB, amp ? 2 : 1);
             shape.draw (g, textArea.removeFromRight (150).reduced (5,4).toFloat(),
-                        amp ? lcdInk : cOrange, shape.duration(), false, 2.1f);
+                        phosphor,shape.duration(),false,1.8f,proc.indicators[editingB][amp].load());
             g.setColour (lcdInk);
         }
         g.drawFittedText (info[view * 6 + i], textArea, Justification::centredLeft, 2);
@@ -1062,7 +1343,7 @@ void JuniperEditor::paintOverview (Graphics& g)
             const int w = area.getWidth()/4, x = area.getX()+j*w;
             g.setColour (ink);
             g.setFont (uiFont (18));
-            g.drawFittedText (jp::u8 (group.labels[j]), x, area.getY()+105, w, 26, Justification::centred, 1);
+            g.drawFittedText (jp::u8 (group.labels[j]), x, area.getY()+(large ? 178 : 105), w, 26, Justification::centred, 1);
             const auto* id = group.ids[j];
             g.setColour (group.colour.brighter (0.45f));
             g.setFont (uiFont (21));
@@ -1167,6 +1448,18 @@ void JuniperEditor::timerCallback()
         }
         if (changed) content.repaint();
     }
+    for (int layer=0;layer<2;++layer)
+        for (int i=0;i<2;++i)
+        {
+            const auto v=proc.indicators[layer][i].load (std::memory_order_relaxed);
+            if (previous[layer][i]==v) continue;
+            previous[layer][i]=v;
+            if (i==1) content.repaint (640,15,contentW-1030,78);
+            if (layer!=(int)editingB) continue;
+            if (view==4) content.repaint (envScreen (envArea (i,false,contentW,contentH)));
+            if (view==2 || (view==0 && i==1))
+                content.repaint (groupArea (view==0 ? 4 : i*3,contentW,contentH).withHeight (176));
+        }
     const int stamp = proc.programChanged.load();
     if (stamp != lastProgramStamp)
     {

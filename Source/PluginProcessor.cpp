@@ -112,6 +112,11 @@ void JuniperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
     if (cursor < total)
         engine->render (L + cursor, R + cursor, total - cursor);
+    for (int layer=0; layer<2; ++layer)
+    {
+        const auto points = engine->indicators (layer != 0);
+        for (int i=0; i<2; ++i) indicators[layer][i].store (points[(size_t)i], std::memory_order_relaxed);
+    }
     voicesLit.store (engine->activeVoices());
 
     // kuulon turvaketju: aina viimeisenä, ei ohitusta
