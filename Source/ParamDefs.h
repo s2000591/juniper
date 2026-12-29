@@ -250,11 +250,27 @@ inline const std::vector<Def>& defs()
         v.push_back ({ "o2alpha", "Osc 2 Alpha PWM", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.osc[1].alpha = v > 0.5f) });
         v.push_back ({ "layerOn", "Layer A+B", 0, 1, 0, 0, fmBool, nullptr, JP_SET (p.layerOn = v > 0.5f) });
         v.push_back ({ "balance", "Layer A/B", 0, 1, 0.5f, 0, fmPct, nullptr, JP_SET (p.balance = v) });
+        v.push_back ({ "e1midTime", "ENV 1 Väliaika", 0, 10, 0, 0.45f, fmSec, nullptr, JP_SET (p.env1.midTime = v) });
+        v.push_back ({ "e1midLevel", "ENV 1 Välitaso", 0, 1, 0.4f, 0, fmPct, nullptr, JP_SET (p.env1.midLevel = v) });
+        v.push_back ({ "o1dual", "DCO 1 Dual Sine", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[0].dual = v) });
+        v.push_back ({ "o1harm", "DCO 1 Osasävel", 2, 12, 2, 0, fmInt, nullptr, JP_SET (p.osc[0].harmonic = toI (v)) });
+        v.push_back ({ "e2midTime", "ENV 2 Väliaika", 0, 10, 0, 0.45f, fmSec, nullptr, JP_SET (p.env2.midTime = v) });
+        v.push_back ({ "e2midLevel", "ENV 2 Välitaso", 0, 1, 0.4f, 0, fmPct, nullptr, JP_SET (p.env2.midLevel = v) });
+        v.push_back ({ "o2dual", "DCO 2 Dual Sine", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.osc[1].dual = v) });
+        v.push_back ({ "o2harm", "DCO 2 Osasävel", 2, 12, 2, 0, fmInt, nullptr, JP_SET (p.osc[1].harmonic = toI (v)) });
         return v;
     }();
     return d;
 }
 #undef JP_SET
+
+inline bool extended (const Def& d)
+{
+    const std::string_view id (d.id);
+    if (id.size() < 3) return false;
+    const auto suffix = id.substr (2);
+    return suffix == "midTime" || suffix == "midLevel" || suffix == "dual" || suffix == "harm";
+}
 
 // Vain äänenmuodostus kahdennetaan. Yhteinen arpeggiaattori ja efektiketju.
 inline bool perLayer (std::string_view id)

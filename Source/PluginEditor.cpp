@@ -483,8 +483,8 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     content.addAndMakeVisible (prevPreset);
     content.addAndMakeVisible (nextPreset);
 
-    const char* names[] = { "SOITTO", "OSKILLAATTORIT", "LIIKE", "KOKO PANEELI" };
-    for (int i = 0; i < 4; ++i)
+    const char* names[] = { "SOITTO", "OSKILLAATTORIT", "LIIKE", "PANEELI", "VERHOT" };
+    for (int i = 0; i < 5; ++i)
     {
         pages[i].setButtonText (names[i]);
         pages[i].setColour (TextButton::buttonOnColourId, cOrange);
@@ -521,6 +521,8 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
         tone.setSelectedId (0, dontSendNotification);
     };
     content.addAndMakeVisible (tone);
+    for (auto& d : jp::defs())
+        if (jp::extended (d)) fader (d.id, d.name, d.id[0] == 'o' ? cYellow : cOrange);
     setTooltips();
     layoutContent();
     for (const auto& d : jp::defs())
@@ -610,7 +612,13 @@ void JuniperEditor::layoutContent()
     presetBox.setBounds (239, 24, 308, 32);
     prevPreset.setBounds (554, 25, 30, 30);
     nextPreset.setBounds (589, 25, 30, 30);
-    for (int i = 0; i < 4; ++i) pages[i].setBounds (kMargin + i * 145, 110, 137, 32);
+    int pageX = kMargin;
+    for (int i : { 0, 1, 4, 2, 3 })
+    {
+        const int width = i == 1 ? 149 : 100;
+        pages[i].setBounds (pageX, 110, width, 32);
+        pageX += width + 7;
+    }
     tone.setBounds (contentW - 325, 110, 310, 32);
     const int x = contentW - 389;
     layerA.setBounds (x, 38, 45, 37); layerB.setBounds (x + 50, 38, 45, 37);
@@ -691,6 +699,173 @@ void JuniperEditor::selectLayer (bool second)
     content.repaint();
 }
 
+namespace
+{
+struct Contour
+{
+    float a, m, level, d, s, r;
+    float duration() const { return a + m + d + r; }
+    void draw (Graphics& g, Rectangle<float> box, Colour colour, float total, bool detail, float thickness) const
+    {
+        const float k = box.getWidth() * 0.8f / total;
+        float x = box.getX(), y = box.getBottom();
+        Path line;
+        line.startNewSubPath (x, y);
+        auto segment = [&] (float w, float target, float rate, const char* label)
+        {
+            if (detail)
+            {
+                g.setColour (colour.withAlpha (0.18f));
+                g.drawVerticalLine (roundToInt (x), box.getY(), box.getBottom());
+                if (w > 50)
+                {
+                    g.setColour (cream);
+                    g.setFont (uiFont (14));
+                    g.drawText (jp::u8 (label), roundToInt (x), roundToInt (box.getBottom())+4, roundToInt (w), 20, Justification::centred);
+                }
+            }
+            const float dest = box.getBottom() - target * box.getHeight();
+            for (int n = 1; n <= 32; ++n)
+            {
+                const float t = n / 32.0f;
+                const float z = rate == 0 ? t : (1 - std::exp (-rate * t)) / (1 - std::exp (-rate));
+                line.lineTo (x + w*t, y + z*(dest-y));
+            }
+            x += w;
+            y = dest;
+            if (detail)
+            {
+                g.setColour (colour);
+                g.fillEllipse (x-4, y-4, 8, 8);
+            }
+        };
+        segment (a*k, 1, 1.466f, "Nousu");
+        if (m > 0) segment (m*k, level, 0, "Väli");
+        segment (d*k, s, 4.6f, "Tasaus");
+        segment (box.getWidth()*0.2f, s, 0, "Pito");
+        segment (r*k, 0, 4.6f, "Vapautus");
+        if (detail)
+        {
+            Path fill (line);
+            fill.closeSubPath();
+            g.setGradientFill (ColourGradient (colour.withAlpha (0.25f), 0, box.getY(), colour.withAlpha (0.02f), 0, box.getBottom(), false));
+            g.fillPath (fill);
+        }
+        g.setColour (colour);
+        g.strokePath (line, PathStrokeType (thickness));
+    }
+};
+
+Contour contour (JuniperProcessor& proc, bool second, int index)
+{
+    const String prefix = String (second ? "B_e" : "e") + String (index);
+    auto read = [&] (const char* id) { return proc.apvts.getRawParameterValue (prefix + id)->load(); };
+    const float mid = read ("midTime");
+    return { read ("a"), mid < 0.001f ? 0 : mid, read ("midLevel"), read ("d"), read ("s"), read ("r") };
+}
+}
+
+// The same geometry drives both GUI layout and painting.
+void JuniperEditor::envelopes (Graphics* paint)
+{
+    const auto read = [this] (String id) { return proc.apvts.getRawParameterValue (keyFor (id))->load(); };
+    for (int row = 0; row < 2; ++row)
+    {
+        const auto env = contour (proc, editingB, row+1);
+        const auto tint = row ? lcdInk : cOrange.brighter (0.3f);
+        const String prefix = row ? "e2" : "e1", osc = row ? "o2" : "o1";
+        for (bool dual : { false, true })
+        {
+            auto area = groupArea (3*row + (dual ? 2 : 0), contentW, contentH);
+            if (! dual) area.setWidth (area.getWidth()*2 + kGap);
+            const int x = area.getX(), y = area.getY();
+            const auto colour = dual ? cYellow : tint;
+            if (paint)
+            {
+                auto& g = *paint;
+                g.setColour (Colour (0xff242529));
+                g.fillRoundedRectangle (area.toFloat(), 6);
+                g.setColour (colour);
+                g.fillRect (x+1, y+1, area.getWidth()-2, 5);
+                g.setFont (uiFont (21));
+                g.drawText (dual ? String ("DCO ") + String (row+1) + "   /   DUAL SINE"
+                                  : row ? String ("ENV 2   /   VOIMAKKUUS") : String ("ENV 1   /   MODULAATIO"),
+                            x+20, y+12, 295, 30, Justification::centredLeft);
+                g.setFont (uiFont (16));
+                const String mode = dual ? (read (osc+"sine") == 0 ? String ("SINI POIS") :
+                    read (osc+"dual") == 0 ? String ("PERUS") : String (roundToInt (read (osc+"harm"))) + " x")
+                    : (env.m > 0 ? String ("ALPHA") : String ("ADSR"));
+                g.drawText (mode, area.getRight()-123, y+12, 102, 30, Justification::centredRight);
+                const auto display = area.reduced (16,0).withTrimmedTop (48).withHeight (152);
+                g.setColour (lcdBg);
+                g.fillRoundedRectangle (display.toFloat(), 5);
+                const auto plot = display.reduced (16, 12).withTrimmedBottom (23).toFloat();
+                g.setColour (lcdInk.withAlpha (0.10f));
+                for (int n = 0; n <= 4; ++n)
+                    g.drawHorizontalLine (roundToInt (plot.getY()+plot.getHeight()*n/4),plot.getX(),plot.getRight());
+                if (dual)
+                {
+                    jp::Shape sh;
+                    sh.a = 0; sh.d = read (osc+"sine"); sh.partial = read (osc+"dual");
+                    sh.harmonic = roundToInt (read (osc+"harm"));
+                    const double width = jmin (0.92, (double) read (osc+"pw"));
+                    sh.sm = 2*width*width;
+                    Path wave;
+                    for (int n=0; n<=400; ++n)
+                    {
+                        const float t = n/400.0f;
+                        const float xx = plot.getX() + t*plot.getWidth();
+                        const float yy = plot.getCentreY() - (float) sh.at (t) * 0.46f * plot.getHeight() / (1.0f+(float)sh.partial);
+                        if (!n) wave.startNewSubPath (xx,yy); else wave.lineTo (xx,yy);
+                    }
+                    g.setColour (colour);
+                    g.strokePath (wave, PathStrokeType (2.4f));
+                    g.setFont (uiFont (15));
+                    g.drawText (!sh.d ? jp::u8 ("Nosta Sini-liukua") : jp::u8 ("Sinin perusmuoto ennen PWM- ja FM-ohjausta"),
+                                display.withTrimmedTop (122), Justification::centred);
+                }
+                else
+                {
+                    env.draw (g, plot, tint, env.duration(), true, 2.8f);
+                    g.setFont (uiFont (15));
+                    g.setColour (creamDark);
+                    g.drawText (row ? jp::u8 ("VCA    /    Pidon kesto riippuu koskettimesta") :
+                        jp::u8 ("Suodin  ") + jp::formatValue (jp::fmBi, read ("envAmt")) + "     FM  " + jp::formatValue (jp::fmBi, read ("fmEnv"))
+                        + "     Loiste  " + jp::formatValue (jp::fmPct, read ("shine")), x+310, y+12, area.getWidth()-440, 30, Justification::centred);
+                }
+            }
+            const char* envSuffix[] = { "a","midTime","midLevel","d","s","r" };
+            const char* envNames[] = { "Nousu","Väliaika","Välitaso","Tasaus","Pito","Vapautus" };
+            const char* oscSuffix[] = { "sine","dual","harm","pw" };
+            const char* oscNames[] = { "Sini","Lisätaso","Osasävel","Leveys" };
+            const int count = dual ? 4 : 6, w = area.getWidth()/count;
+            for (int j=0; j<count; ++j)
+            {
+                const String id = dual ? osc + oscSuffix[j] : prefix + envSuffix[j];
+                const int left = x+j*w;
+                auto* slider = byId.at (id);
+                if (! paint)
+                {
+                    slider->setBounds (left+w/2-30, y+244, 60, area.getHeight()-292);
+                    slider->setVisible (true);
+                    continue;
+                }
+                auto& g = *paint;
+                const bool inactive = ! dual && j == 2 && !env.m;
+                g.setColour (inactive ? dim : ink);
+                g.setFont (uiFont (17));
+                g.drawText (jp::u8 (dual ? oscNames[j] : envNames[j]), left,y+209,w,28,Justification::centred);
+                g.setColour (inactive ? dim : colour);
+                g.setFont (uiFont (19));
+                String value = jp::formatValue (jp::findDef (id.toStdString())->fmt, read (id));
+                if (!dual && j==1 && !env.m) value = "Pois";
+                if (dual && j==2) value += " x";
+                g.drawText (value,left,area.getBottom()-39,w,28,Justification::centred);
+            }
+        }
+    }
+}
+
 void JuniperEditor::drawConsole (Graphics& g)
 {
     g.setGradientFill (ColourGradient (Colour (0xff353639), 0, 0, headerBg, 0, 157, false));
@@ -720,14 +895,8 @@ void JuniperEditor::drawConsole (Graphics& g)
     g.drawText (String (editingB ? "EDIT B" : "EDIT A") + "    /    " + state, 246, 60, 385, 22, Justification::centredLeft);
     // Molemmat VCA-verhot samalla aika-asteikolla, pidon leveys on vakio.
     const float start = 685, span = (float) right - 731;
-    auto read = [this] (bool second, const char* suffix)
-    {
-        return proc.apvts.getRawParameterValue (String (second ? "B_e2" : "e2") + suffix)->load();
-    };
-    float length = 0.01f;
-    for (bool second : { false, true })
-        if (! second || enabled || editingB)
-            length = jmax (length, read (second, "a") + read (second, "d") + read (second, "r"));
+    const auto envA = contour (proc,false,2), envB = contour (proc,true,2);
+    const float length = jmax (envA.duration(), enabled || editingB ? envB.duration() : 0.0f);
     for (int i = 0; i <= 8; ++i)
     {
         g.setColour (lcdInk.withAlpha (0.12f));
@@ -736,20 +905,10 @@ void JuniperEditor::drawConsole (Graphics& g)
     for (bool second : { false, true })
     {
         if (second && ! enabled && ! editingB) continue;
-        const float k = span * 0.78f / length;
-        const float peak = start + k * read (second, "a");
-        const float sustain = peak + k * read (second, "d");
-        const float release = sustain + span * 0.22f;
-        const float height = 82 - 56 * read (second, "s");
-        Path curve;
-        curve.startNewSubPath (start, 82);
-        curve.quadraticTo (start + 0.35f * (peak - start), 26, peak, 26);
-        curve.quadraticTo (peak + 0.18f * (sustain - peak), height, sustain, height);
-        curve.lineTo (release, height);
-        curve.quadraticTo (release + k * read (second, "r") * 0.2f, 82, release + k * read (second, "r"), 82);
-        g.setColour (second ? lcdInk : cOrange.brighter (0.25f));
+        const auto colour = second ? lcdInk : cOrange.brighter (0.25f);
+        (second ? envB : envA).draw (g, { start,26,span,56 }, colour, length, false, editingB == second ? 2.6f : 1.4f);
         g.drawText (second ? "B" : "A", 647, second ? 57 : 23, 25, 21, Justification::centred);
-        g.strokePath (curve, PathStrokeType (editingB == second ? 2.6f : 1.4f));
+
     }
     g.setColour (cream);
     g.setFont (uiFont (14));
@@ -780,7 +939,8 @@ void JuniperEditor::drawConsole (Graphics& g)
 void JuniperEditor::showPage (bool simple)
 {
     overview = simple;
-    for (int i = 0; i < 4; ++i) pages[i].setToggleState (i == view, dontSendNotification);
+    for (auto& f : faders) f->slider.setVisible (false);
+    for (int i = 0; i < 5; ++i) pages[i].setToggleState (i == view, dontSendNotification);
     for (auto& row : rows)
         for (auto& s : row)
         {
@@ -789,6 +949,7 @@ void JuniperEditor::showPage (bool simple)
         }
     for (auto& step : steppers) step->setVisible (! simple);
     if (! simple) layoutContent();
+    else if (view == 4) envelopes (nullptr);
     else for (int i = 0; i < 6; ++i)
     {
         const auto area = groupArea (i, contentW, contentH);
@@ -826,7 +987,7 @@ void JuniperEditor::paintOverview (Graphics& g)
         if (val (prefix + "saw") > 0) names.add (val (prefix + "super") ? "super" : "saha");
         if (val (prefix + "pulse") > 0) names.add ("pulssi");
         if (val (prefix + "pwsaw") > 0) names.add (val (prefix + "alpha") ? "Alpha PWM" : "tupla");
-        if (val (prefix + "sine") > 0) names.add ("sini");
+        if (val (prefix + "sine") > 0) names.add (val (prefix + "dual") ? "Dual Sine" : "sini");
         if (val (prefix + "tri") > 0) names.add ("kolmio");
         return names.isEmpty() ? String ("-") : names.joinIntoString ("+");
     };
@@ -886,7 +1047,16 @@ void JuniperEditor::paintOverview (Graphics& g)
         g.fillRoundedRectangle (screen.toFloat(), 3);
         g.setColour (lcdInk);
         g.setFont (Font (FontOptions (Font::getDefaultMonospacedFontName(), 16, Font::bold)));
-        g.drawFittedText (info[view * 6 + i], screen.reduced (9, 1), Justification::centredLeft, 2);
+        auto textArea = screen.reduced (9, 1);
+        if ((view == 0 && (i == 3 || i == 4)) || (view == 2 && (i == 0 || i == 3)))
+        {
+            const bool amp = view == 0 ? i == 4 : i == 3;
+            const auto shape = contour (proc, editingB, amp ? 2 : 1);
+            shape.draw (g, textArea.removeFromRight (150).reduced (5,4).toFloat(),
+                        amp ? lcdInk : cOrange, shape.duration(), false, 2.1f);
+            g.setColour (lcdInk);
+        }
+        g.drawFittedText (info[view * 6 + i], textArea, Justification::centredLeft, 2);
         for (int j = 0; j < 4; ++j)
         {
             const int w = area.getWidth()/4, x = area.getX()+j*w;
@@ -920,6 +1090,7 @@ void JuniperEditor::paintContent (Graphics& g)
 
     drawConsole (g);
 
+    if (view == 4) { envelopes (&g); return; }
     if (overview) { paintOverview (g); return; }
 
     // osiot
@@ -1023,9 +1194,16 @@ void JuniperEditor::setTooltips()
             if (auto* t = dynamic_cast<SettableTooltipClient*> (it->second))
                 t->setTooltip (jp::u8 (text));
     };
+    for (const std::string e : { "e1", "e2" })
+    {
+        tip ((e+"midTime").c_str(), "Aika huipusta välitasolle. Nolla palauttaa tavallisen ADSR-verhon.");
+        tip ((e+"midLevel").c_str(), "Aseta välitaso pitoa pienemmäksi, jos haluat toisen nousun. Säädä myös väliaikaa.");
+    }
     for (const char* o : { "o1", "o2" })
     {
         const std::string p (o);
+        tip ((p+"dual").c_str(), "Osasävelen taso suhteessa siniin. Nosta myös Sini-liukua.");
+        tip ((p+"harm").c_str(), "Sinin taajuuskerroin. 2 on oktaavi ja 3 on oktaavi ja kvintti.");
         tip ((p + "saw").c_str(), "Sahan taso.");
         tip ((p + "pulse").c_str(), "Pulssin taso. Leveys ja PWM muuttavat pulssin leveyttä.");
         tip ((p + "alpha").c_str(), "ALPHA vaihtaa kolmannen aallon Tuplasta oktaavipulssilla katkottuun sahaan. Nosta kolmatta liukua ja säädä leveyttä tai PWM:ää.");

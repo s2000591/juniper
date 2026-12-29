@@ -7,6 +7,14 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Verhot · 0.11.0
+
+Avaa **113 Alpha: Aallokko** ja valitse **Verhot**. Ylhäällä ENV 1 ohjaa mm. suodinta ja FM:ää, alhaalla ENV 2 äänenvoimakkuutta. Väliaika lisää nousuhuipun jälkeen lineaarisen siirtymän välitasolle. Tasaus vie siitä pitotasolle. Kokeile välitasoa pidon alapuolella saadaksesi toisen nousun. Alle 1 ms ohittaa välivaiheen. Vapautus alkaa heti koskettimen noustessa.
+
+Käyrät näyttävät muokattavan kerroksen perusasetukset. Pito on piirretty vakiomittaisena. Verhot-sivun kuvat skaalautuvat erikseen, yläpaneelin A ja B käyttävät yhteistä aika-asteikkoa. Soitto- ja Liike-sivuilla on samat pienoiskuvat.
+
+**112 Dual: Lasikehä** esittelee Dual Sinen. Verhot-sivun oikeassa reunassa kummallakin DCO:lla on siniin vaiheistettu osasävel 2–12. Lisätaso on suhteessa Sini-liukuun. Kuvassa näkyy siniosuus ilman ulkoista FM:ää, PWM:ää ja korkeiden sävelten vaimennusta. Uudet toiminnot ovat vanhoissa soundeissa pois päältä. Paneeli näyttää vanhan säädinpankin.
+
 ## Duo · 0.10.0
 
 Avaa **Duo: Kiertorata**. Jääkide syttyy heti ja Avaruusasema aukeaa sen alla.

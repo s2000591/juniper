@@ -34,9 +34,12 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     using namespace juce;
     std::vector<std::unique_ptr<RangedAudioParameter>> v;
+    // Keep the original A and B automation indices.
+    for (bool extra : { false, true })
     for (bool second : { false, true })
     for (const auto& d : defs())
     {
+        if (extended (d) != extra) continue;
         if (second && ! perLayer (d.id)) continue;
         const ParameterID pid { (second ? String ("B_") : String()) + d.id, 1 };
         const String label = (second ? String ("B ") : String()) + u8 (d.name);

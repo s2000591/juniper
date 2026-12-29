@@ -597,6 +597,34 @@ int main (int argc, char** argv)
         std::printf ("DAMP: 0 -> %.0f Hz, 0.4 -> %.0f Hz (ennen kiinteä 7000), 1 -> %.0f Hz%s\n", dampHz (0.0), dampHz (0.4), dampHz (1.0), bad ? "  VIRHE" : "");
         if (bad) ++fails;
     }
+    {
+        Adsr a;
+        a.midTime = 0.125f; a.midLevel = 0.25f; a.s = 0.8f;
+        Env env;
+        env.set (a,48000,1); env.gateOn();
+        for (int n=0; n<4800 && env.st==Env::Attack; ++n) env.tick();
+        bool bad = env.st != Env::Middle;
+        for (int n=0; n<3000; ++n) env.tick();
+        bad |= std::abs (env.v-0.625)>1e-6;
+        Env early = env;
+        early.gateOff();
+        bad |= early.tick() >= env.v || early.st != Env::Release;
+        for (int n=0; n<3000; ++n) env.tick();
+        bad |= env.st != Env::Decay || std::abs (env.v-0.25)>1e-6 || env.tick() <= 0.25;
+        std::printf ("Alpha ENV %s\n",bad ? "VIRHE" : "OK");
+        if (bad) ++fails;
+        Shape sh;
+        sh.a = 0; sh.d = 1; sh.partial = 0.4; sh.harmonic = 5;
+        double h5 = 0, h3 = 0;
+        for (int n=0; n<1024; ++n)
+        {
+            const double t = n/1024.0, y = sh.at (t);
+            h5 += y*std::sin (10*kPi*t)/512; h3 += y*std::sin (6*kPi*t)/512;
+        }
+        bad = std::abs (h5-0.4)>1e-6 || std::abs (h3)>1e-6;
+        std::printf ("Dual Sine H5 %.3f H3 %.3f %s\n",h5,h3,bad ? "VIRHE" : "OK");
+        if (bad) ++fails;
+    }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);
     return fails ? 1 : 0;
 }

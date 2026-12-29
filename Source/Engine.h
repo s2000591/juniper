@@ -66,6 +66,7 @@ inline double delayBeats (int idx)
 struct OscP
 {
     float saw = 1.0f, pulse = 0.0f, pwsaw = 0.0f; // aaltojen tasot
+    int harmonic = 2; float dual = 0.0f;
     float sine = 0.0f, tri = 0.0f;                // v0.7: sini ja kolmio (FM:n kantoaalto ja modulaattori)
     float pw = 0.0f;       // 0 = kantti / PWM-saha oktaavi ylös, 1 = kapea
     float pwm = 0.0f;      // modulaation määrä
@@ -88,7 +89,7 @@ struct LfoP
     float toAmp = 0.0f;    // 0..1 tremolo
     float toExc = 0.0f;    // v0.7: exciterin taajuus, oktaavit (±); globaali LFO (ei äänikohtaista viivettä)
 };
-struct Adsr { float a = 0.005f, d = 0.4f, s = 0.8f, r = 0.4f; };
+struct Adsr { float a = 0.005f, d = 0.4f, s = 0.8f, r = 0.4f, midTime = 0, midLevel = 0.4f; };
 
 struct Params
 {
@@ -202,6 +203,7 @@ struct Shape
 {
     double a = 1, b = 0, c = 0, pw = 0.5; // saha, pulssi, PWM-saha, pulssin osuus (0.04..0.5)
     double d = 0, e = 0;                   // sini, kolmio (ei reunoja; FM siirtää näiden vaihetta)
+    double partial = 0; int harmonic = 2;
     double sm = 0;                         // v0.8: sinin sisäinen FM 1:1 (LEVEYS): sin (2πp + sm sin 2πp), NL3:n Dual Sine -henkinen
     bool alpha = false;
     bool raw = false;                      // aliasointi: reunat ilman BLEP-korjausta (lofi)
@@ -225,6 +227,8 @@ struct Shape
         {
             double pp = p + pm; pp -= std::floor (pp);
             if (d != 0.0) y += d * std::sin (2.0 * kPi * pp + sm * std::sin (2.0 * kPi * pp));
+            if (partial > 0 && d != 0)
+                y += d * partial * std::sin (2.0 * kPi * harmonic * pp);
             if (e != 0.0) y += e * (pp < 0.25 ? 4.0 * pp : pp < 0.75 ? 2.0 - 4.0 * pp : 4.0 * pp - 4.0);
         }
         return y;
@@ -317,12 +321,15 @@ struct Dco
 // ADSR: analoginen (attack kohti 1,3:a, decay ja release eksponentiaalisia)
 struct Env
 {
-    enum Stage { Idle, Attack, Decay, Release } st = Idle;
+    enum Stage { Idle, Attack, Middle, Decay, Release } st = Idle;
+    double middleStep = 0, middlePos = 0, middleLevel = 0;
     double v = 0.0, kA = 0.01, kD = 0.001, kR = 0.001, sus = 0.8;
     void set (const Adsr& e, double fs, double scale)
     {
         auto k = [&] (double t, double div) { return 1.0 - std::exp (-1.0 / (std::max (0.0005, t * scale / div) * fs)); };
         kA = k (e.a, 1.466); kD = k (e.d, 4.6); kR = k (e.r, 4.6); sus = e.s;
+        middleStep = e.midTime >= 0.001f ? 1.0 / (e.midTime * scale * fs) : 0;
+        middleLevel = e.midLevel;
     }
     void gateOn() { st = Attack; }
     void gateOff() { if (st != Idle) st = Release; }
@@ -330,7 +337,13 @@ struct Env
     {
         switch (st)
         {
-            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; st = Decay; } break;
+            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; middlePos = 0; st = middleStep > 0 ? Middle : Decay; } break;
+            case Middle:
+                if (middleStep == 0) { st = Decay; break; }
+                v += (middleLevel - v) * std::min (1.0, middleStep / (1.0 - middlePos));
+                middlePos += middleStep;
+                if (middlePos >= 1.0 - 1e-10) st = Decay;
+                break;
             case Decay: v += (sus - v) * kD; break;
             case Release: v -= v * kR; if (v < 1.0e-5) { v = 0.0; st = Idle; } break;
             default: break;
@@ -783,6 +796,9 @@ private:
             const double w = std::clamp (op.pw + op.pwm * mod + 0.02 * an * cardPw, 0.0, 0.92);
             sh[o].a = op.super ? 0.0 : op.saw; sh[o].b = op.pulse; sh[o].c = op.pwsaw; sh[o].d = op.sine; sh[o].e = op.tri;
             sh[o].alpha = op.alpha && op.pwsaw > 0.0f;
+            // Fade out the added partial near Nyquist, allowing for unison spread.
+            sh[o].harmonic = op.harmonic;
+            sh[o].partial = op.dual * std::clamp ((0.46 - 1.04 * op.harmonic * f / fs) / 0.10, 0.0, 1.0);
             sh[o].raw = p.alias;
             subShape.raw = p.alias;
             superL[o] = op.super ? 1.15 * op.saw : 0.0;

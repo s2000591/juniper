@@ -26,9 +26,24 @@ int main (int argc, char** argv)
         static_cast<JuniperEditor*> (ed.get())->showFullForSnapshot();
     if (argc > 3 && juce::String (argv[3]) == "tone")
         static_cast<JuniperEditor*> (ed.get())->showToneForSnapshot();
-    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-    juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argc > 1 ? argv[1] : "ui.png"));
-    out.deleteFile();
-    juce::FileOutputStream os (out);
-    return os.openedOk() && juce::PNGImageFormat().writeImageToStream (img, os) ? 0 : 1;
+    auto save = [&] (const juce::String& name)
+    {
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+        auto out = juce::File::getCurrentWorkingDirectory().getChildFile (name);
+        out.deleteFile();
+        juce::FileOutputStream os (out);
+        return os.openedOk() && juce::PNGImageFormat().writeImageToStream (img, os);
+    };
+    if (! save (argc > 1 ? argv[1] : "ui.png")) return 1;
+    if (argc > 3 && juce::String (argv[3]) == "full")
+    {
+        proc.setCurrentProgram (112);
+        const auto bounds = ed->getBounds();
+        ed.reset();
+        ed.reset (proc.createEditor());
+        ed->setSize (bounds.getWidth(), bounds.getHeight());
+        static_cast<JuniperEditor*> (ed.get())->showEnvForSnapshot();
+        if (!save ("Juniper-verhot.png")) return 3;
+    }
+    return 0;
 }

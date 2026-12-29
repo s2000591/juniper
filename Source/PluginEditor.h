@@ -53,6 +53,7 @@ public:
     ~JuniperEditor() override;
    #if defined (JP_NO_PLUGIN_ENTRY)
     void showFullForSnapshot() { view = 3; showPage (false); }
+    void showEnvForSnapshot() { view = 4; showPage (true); }
     void showToneForSnapshot() { selectLayer (true); view = 1; showPage (true); }
    #endif
     void paint (juce::Graphics&) override;
@@ -118,7 +119,7 @@ private:
     static constexpr int kRows = 4;
     std::vector<Section> rows[kRows];
 
-    juce::TextButton pages[4], layerA { "A" }, layerB { "B" }, duo { "A + B" };
+    juce::TextButton pages[5], layerA { "A" }, layerB { "B" }, duo { "A + B" };
     juce::Slider mix;
     juce::ComboBox tone;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> duoLink;
@@ -131,6 +132,7 @@ private:
     bool overview = true;
     std::vector<std::pair<std::atomic<float>*, float>> displayed;
     void showPage (bool);
+    void envelopes (juce::Graphics*);
     void paintOverview (juce::Graphics&);
     juce::ComboBox presetBox;
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };

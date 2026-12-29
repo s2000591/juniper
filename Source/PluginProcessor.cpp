@@ -226,6 +226,17 @@ void JuniperProcessor::setStateInformation (const void* data, int sizeInBytes)
             // Vanha projekti ei sisällä B-kerrosta. Poista mahdollinen edellisen tilan kytkentä.
             if (! tree.getChildWithProperty ("id", "layerOn").isValid())
                 apvts.getParameter ("layerOn")->setValueNotifyingHost (0.0f);
+            for (const auto& d : jp::defs())
+                if (jp::extended (d))
+                    for (bool second : { false, true })
+                    {
+                        const auto id = juce::String (second ? "B_" : "") + d.id;
+                        if (! tree.getChildWithProperty ("id", id).isValid())
+                        {
+                            auto* param = apvts.getParameter (id);
+                            param->setValueNotifyingHost (param->getDefaultValue());
+                        }
+                    }
             apvts.replaceState (tree);
             if (tree.hasProperty ("morphB"))
             {

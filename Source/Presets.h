@@ -573,6 +573,22 @@ inline const std::vector<Preset>& presets()
     pair ("Duo: Kiertorata", "Pohjoinen: Jääkide", "Pohjoinen: Avaruusasema", 0.58f, -3.0f);
     pair ("Duo: Kuparikello", "Alpha: Kupariverho", "Pohjoinen: Hopeakello", 0.42f, -2.0f);
     pair ("Duo: Revontulet", "Pohjoinen: Valoverho", "Alpha: Kupariverho", 0.43f, -4.0f);
+    bank.push_back ({ "Dual: Lasikehä", dMelody, 72, {
+        { "o1saw", 0 }, { "o1sine", 1 }, { "o1dual", 0.31f }, { "o1harm", 3 }, { "lvl1", 0.64f },
+        { "o2saw", 0 }, { "o2sine", 1 }, { "o2dual", 0.24f }, { "o2harm", 5 }, { "o2fine", 6 },
+        { "lvl2", 0.54f }, { "fm", 0.09f }, { "fmEnv", 0.25f }, { "shine", 0.48f },
+        { "e1a", 0.025f }, { "e1midTime", 0.35f }, { "e1midLevel", 0.29f }, { "e1d", 1.4f },
+        { "e1s", 0.05f }, { "e1r", 0.6f }, { "e2a", 0.004f }, { "e2d", 3.5f }, { "e2s", 0 },
+        { "e2r", 1.9f }, { "rvMix", 0.24f }, { "dlMix", 0.12f }, { "volume", -3 } } });
+    bank.push_back ({ "Alpha: Aallokko", dChords, 60, {
+        { "o1saw", 0 }, { "o1pwsaw", 0.65f }, { "o1alpha", 1 }, { "o1pwm", 0.67f },
+        { "o1sine", 0.67f }, { "o1dual", 0.42f }, { "o1harm", 3 }, { "l1rate", 0.27f },
+        { "o2saw", 0.45f }, { "o2sine", 0.6f }, { "o2dual", 0.27f }, { "o2harm", 5 },
+        { "lvl2", 0.62f }, { "o2fine", -7 }, { "envAmt", 0.53f }, { "cutoff", 970 }, { "reso", 0.15f },
+        { "e1a", 0.32f }, { "e1midTime", 0.83f }, { "e1midLevel", 0.15f }, { "e1d", 2.4f },
+        { "e1s", 0.78f }, { "e1r", 1.3f }, { "e2a", 0.65f }, { "e2midTime", 1.15f },
+        { "e2midLevel", 0.47f }, { "e2d", 2.9f }, { "e2s", 0.87f }, { "e2r", 2.1f },
+        { "chorus", 2 }, { "rvMix", 0.23f }, { "volume", -4 } } });
     return bank;
     }();
     return p;
