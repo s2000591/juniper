@@ -7,7 +7,22 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Yleisnäkymä · 0.9.0
+
+Avausnäkymässä on 24 säädintä. Näet kummankin DCO:n aaltomuodot, FM-reitin, unisonin,
+suodinmallin, morphin ja efektit. Arvot näyttävät A-asetukset. Koko paneeli ja Yleisnäkymä
+vaihtavat näkymää samoilla säätimillä. Alla on aiemman version koko paneeli.
+
 ![Juniper](docs/ui.png)
+
+**Loiste** on itsenäinen äänilähde ennen suodinta. Kuusi hiukan eri vireisiin viritettyä
+siniparia seuraa kosketinta oktaaveittain (+1…+6). Ylimmät parit vaimenevat ennen
+Nyquist-taajuutta. Leveys toimii jo unisonilla 1. ENV 1 ja kosketusvoimakkuus muotoilevat
+tasoa. Kun molemmat DCO:t ovat kiinni, Loiste voi yhä soida. Oletusarvo 0 ohittaa sen.
+
+Kokeile pankin lopusta **Avaruusasema** (supersaha), **Valoverho** (PWM ja FM),
+**Jääkide** (yksi ääni) ja **Hopeakello** (kaksi unisonikerrosta). Vedä Loiste nollaan
+kuullaksesi pelkän pohjan. Pidennä ENV 1:n laskua, jos haluat kellon kirkkauden säilyvän.
 
 ## Ääniketju
 
@@ -19,7 +34,7 @@ Jokaisen valikon vieressä on ◀ ▶ (edellinen / seuraava). LUONNE himmenee su
 
 | Osa | Säätimet | Huom. |
 |---|---|---|
-| DCO 1 ja 2 | Saha, Pulssi, Tupla, Leveys, PWM, PWM-lähde, Oktaavi 32'–2', Vire, Hieno | Aallot sekoitetaan tasoilla kuten Junossa kytkimillä. **Tupla** = Alpha Junon PWM-saha: kaksi sahaa, joiden välimatka seuraa leveyttä (leveys 0 = oktaavi ylös). PWM:llä se sahaa ja kuoroilee, ja siitä syntyy hooverin pinta. Kaikki reunat ja sync-hypyt ovat PolyBLEP-korjattuja |
+| DCO 1 ja 2 | Saha, Pulssi, Tupla, Leveys, PWM, PWM-lähde, Oktaavi 32'–2', Vire, Hieno | Aallot sekoitetaan tasoilla kuten Junossa kytkimillä. **Tupla** on Alpha Junon inspiroima PWM-saha: kaksi sahaa, joiden välimatka seuraa leveyttä (leveys 0 = oktaavi ylös). PWM:llä se sahaa ja kuoroilee, ja siitä syntyy hooverin pinta. Kaikki reunat ja sync-hypyt ovat PolyBLEP-korjattuja |
 | Supersaha | SAHA/SUPER kummassakin DCO:ssa, S-DET ja S-MIX mikserissä | Kirjaston `kfx::Supersaw`: JP-8000-henkinen 7 sahan supersaha (Szabon suhteet ja tasokäyrät, JP:n detune-käyrä, vapaat vaiheet). Korvaa DCO:n sahan, ja sahan taso säätää sen voimakkuutta. Toimii myös unisonin ja syncin kanssa |
 | Sync | päälle/pois | DCO 2 synkronoituu DCO 1:een. Pitch-envelope kohteella "2" tekee klassiset sync-pyyhkäisyt |
 | Mikseri | DCO 1, DCO 2, Sub (−1 / −2 okt), Kohina, S-DET, S-MIX, ALIAS, ALKUVAIHE | **ALKUVAIHE** uudella nuotilla (legato jatkaa aina): VAP = vapaa kuten Junossa (isku vaihtelee), REUNA = DCO:t, supersaha ja sub alkavat joka kerta sahan reunasta (terävä, aina samanlainen isku, esim. psytrance-basso kickin perään), NOLLA = pehmeä napsuton alku. Unisonin kopiot alkavat kiinteistä, eri kohdista. **ALIAS** poistaa oskillaattorien kaistarajauksen: korkeat yläsävelet laskostuvat (lofi-kiilto), ja supersaha menee JP-8000-tilaan (naiivit sahat ja ylipäästö perustaajuudella kuten alkuperäisessä) |

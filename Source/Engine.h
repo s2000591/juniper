@@ -93,6 +93,7 @@ struct Params
 {
     OscP osc[2];
     bool sync = false;
+    float shine = 0.0f; // Loiste: koskettimen oktaaviparit ennen suodinta
     float fm = 0.0f, fmEnv = 0.0f, ring = 0.0f;   // v0.7: FM-määrä (DCO 1 -> DCO 2), ENV 1 -> FM (±), rengasmodulaation taso
     float lvl1 = 1.0f, lvl2 = 0.0f, sub = 0.0f, noise = 0.0f;
     float ssDet = 0.5f, ssMix = 0.6f;        // supersahan detune ja mix (molemmat DCO:t)
@@ -427,6 +428,9 @@ public:
         for (int o = 0; o < 2; ++o)
             for (int k = 0; k < kMaxUni; ++k) ss[o][k].reset ((uint32_t) (index * 97 + o * 31 + k * 7 + 5));
         subO.ph = rng.uni();
+        auto seed = rng; // vanhojen ohjelmien satunnaisjono ei muutu
+        for (auto& h : sheen) h = { seed.uni(), 0, 0 };
+        shineNow = 0;
         filt[0].prepare (fs, (uint32_t) (index * 2 + 1));
         filt[1].prepare (fs, (uint32_t) (index * 2 + 2));
         hpL.reset(); hpR.reset();
@@ -464,6 +468,7 @@ public:
         }
         if (! wasOn)
         {
+            shineNow = p.shine;
             filt[0].reset(); filt[1].reset(); y1L = y1R = 0;
             // unison: kopiot satunnaisesta vaiheesta, ettei iskuun tule toistuvaa vaihepyyhkäisyä
             if (p.unison > 1 && p.oscStart == osFree) for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
@@ -502,7 +507,7 @@ public:
         if (state == Off) return;
         const Params& p = *c.p;
         const int uni = std::clamp (p.unison, 1, kMaxUni);
-        const bool stereo = uni > 1 && p.spread > 0.01f;
+        const bool stereo = (uni > 1 || p.shine > 0 || shineNow > 0) && p.spread > 0.01f;
         const double kFade = std::exp (-1.0 / (0.004 * fs));
         const int ft = std::clamp (p.filterType, 0, fCount - 1);
         filt[0].setType (ft); filt[1].setType (ft);
@@ -569,6 +574,25 @@ public:
                 else sL += lvl1 * o1 + lvl2 * o2 + rm;
             }
             sL *= uniNorm; sR *= uniNorm;
+            if (p.shine > 0 || shineNow > 0)
+            {
+                shineNow += kFm * (p.shine - shineNow);
+                if (shineNow < 1e-7 && p.shine == 0) shineNow = 0;
+                double pair[2] {};
+                for (int j = 0; j < 12; ++j)
+                {
+                    auto& h = sheen[j];
+                    if (h.gain == 0) continue;
+                    h.phase += h.step;
+                    if (h.phase >= 1.0) h.phase -= 1.0;
+                    pair[j & 1] += h.gain * std::sin (2.0 * kPi * h.phase);
+                }
+                const double amount = shineNow * (0.18 + 0.82 * e1) * (0.45 + 0.55 * velocity);
+                const double mid = amount * (pair[0] + pair[1]);
+                const double side = stereo ? amount * p.spread * (pair[0] - pair[1]) : 0.0;
+                sL += mid + side;
+                sR += mid - side;
+            }
             bool ws; double ds;
             const double so = subL > 0.0 ? subL * subO.tick (subShape, subInc, ws, ds) : 0.0;
             const double no = noiseL > 0.0 ? noiseL * rng.bi() : 0.0;
@@ -593,6 +617,9 @@ private:
     int idx = 0;
     Rng rng;
     double cardTune = 0, cardCut = 0, cardEnv = 0, cardPw = 0;
+    struct Partial { double phase = 0, step = 0, gain = 0; };
+    Partial sheen[12];
+    double shineNow = 0;
     double cardDet[kMaxUni] {};   // äänipaikan oma pieni detune-poikkeama: soinnun sävelet eivät huoju samassa tahdissa
     std::array<std::array<Dco, kMaxUni>, 2> osc {};
     kfx::Supersaw ss[2][kMaxUni];
@@ -676,6 +703,20 @@ private:
         const double vib = lv[0] * (p.lfo[0].toPitch + c.modWheel * p.mwVib) + lv[1] * p.lfo[1].toPitch;
         const double base = pitch + c.bendSt + vib + an * (0.06 * cardTune);
         const double pe = p.penvAmt * penv;
+        if (p.shine > 0 || shineNow > 0)
+        {
+            // Erillinen rekisteri seuraa soivaa kosketinta, ei DCO:n oktaavivalintaa.
+            const double step = 440.0 * std::exp2 ((base - 69.0) / 12.0) / fs;
+            constexpr double level[] = { 0.12, 0.18, 0.33, 0.30, 0.22, 0.14 };
+            constexpr double offset[] = { -0.0031, 0.0036, 0.0025, -0.0038, -0.0022, 0.0019,
+                                           0.0014, -0.0017, -0.0009, 0.0011, 0.00065, -0.00052 };
+            for (int j = 0; j < 12; ++j)
+            {
+                auto& h = sheen[j];
+                h.step = step * (2 << (j / 2)) * (1.0 + offset[j] * (1.0 + 0.1 * cardTune));
+                h.gain = level[j / 2] * std::clamp ((0.46 - h.step) / 0.10, 0.0, 1.0);
+            }
+        }
         for (int o = 0; o < 2; ++o)
         {
             const OscP& op = p.osc[o];
@@ -725,7 +766,7 @@ private:
         const double anOct = an * 0.12 * cardCut;
         const double cut = std::clamp (p.cutoff * std::exp2 (kt + envOct + velOct + lfoOct + anOct), 20.0, 20000.0);
         filt[0].set (cut, p.reso, p.drive, p.luonne, an);
-        if (uni > 1 && p.spread > 0.01f) filt[1].set (cut * (1.0 + 0.01 * an), p.reso, p.drive, p.luonne, an);
+        if ((uni > 1 || p.shine > 0 || shineNow > 0) && p.spread > 0.01f) filt[1].set (cut * (1.0 + 0.01 * an), p.reso, p.drive, p.luonne, an);
 
         // tremolo
         trem = 1.0;

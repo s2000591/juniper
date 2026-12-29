@@ -244,6 +244,7 @@ inline const std::vector<Def>& defs()
         // v0.8: delayn DAMP, morph (modpyörä / aftertouch kohti tallennettua B-tilaa)
         v.push_back ({ "dlDamp", "Delay-damp", 0, 1, 0.4f, 0, fmPct, nullptr, JP_SET (p.dlDamp = v) });
         v.push_back ({ "morphSrc", "Morph-lähde", 0, 2, 0, 0, fmChoice, &morphSrcNames(), JP_SET (p.morphSrc = toI (v)) });
+        v.push_back ({ "shine", "Loiste", 0, 1, 0, 0, fmPct, nullptr, JP_SET (p.shine = v) });
         return v;
     }();
     return d;

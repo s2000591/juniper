@@ -446,7 +446,7 @@ inline const std::vector<Preset>& presets()
             { "unison", 3 }, { "detune", 0.3f }, { "spread", 1 }, { "chorus", 2 }, { "rvMix", 0.3f }, { "rvTime", 0.8f }, { "volume", -5 } } },
         { "Pohjoinen: kähisevä kello", dChords, 60, {
             // DCO 1 ja 2 kolme oktaavia nuotin yläpuolella (2' + 12), suhde 1:1 hieman sivussa: kirkas, huojuva yläsävelsarja;
-            // sub (−2 okt DCO 1:stä = oktaavi nuotin yläpuolella) antaa rungon. Soita matalalta (C2-C4).
+            // sub on pois. Soita matalalta (C2-C4).
             { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 4 }, { "o1semi", 12 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 4 }, { "o2semi", 12 }, { "o2fine", 4 },
             { "lvl1", 0 }, { "lvl2", 1 }, { "fm", 0.65f }, { "fmEnv", 0.15f }, { "noise", 0.08f },
             { "ftype", 16 }, { "cutoff", 20000 }, { "keyTrack", 0 }, { "e1a", 0.001f }, { "e1d", 1.5f }, { "e1s", 0.3f },
@@ -508,6 +508,37 @@ inline const std::vector<Preset>& presets()
             { "e2a", 0.002f }, { "e2d", 1.0f }, { "e2s", 0.7f }, { "e2r", 0.3f },
             { "vmode", 2 }, { "glide", 0.06f }, { "glideMode", 2 }, { "unison", 2 }, { "detune", 0.18f }, { "spread", 0.7f },
             { "dlTime", 5 }, { "dlFb", 0.4f }, { "dlDamp", 0.55f }, { "dlMix", 0.2f }, { "rvMix", 0.15f }, { "volume", 2 } } },
+        { "Pohjoinen: Avaruusasema", dChords, 60, {
+            { "ftype", 16 }, { "cutoff", 17500 }, { "keyTrack", 0 }, { "e1a", 0.46f }, { "e1d", 2.7f },
+            { "e1s", 0.82f }, { "e1r", 1.8f }, { "e2a", 0.32f }, { "e2s", 0.92f }, { "e2r", 2.3f },
+            { "unison", 3 }, { "detune", 0.38f }, { "spread", 0.76f }, { "rvTime", 0.74f }, { "rvMix", 0.24f },
+            { "l1rate", 0.08f }, { "l1retrig", 0 }, { "l1exc", 0.52f }, { "excHz", 4150 }, { "excAmt", 0.39f },
+            { "volume", -6 }, { "lvl1", 0.70f }, { "o1super", 1 }, { "ssMix", 0.6f }, { "ssDet", 0.41f }, { "o2oct", 3 },
+            { "o2fine", 5 }, { "o2pulse", 0.28f }, { "o2pwm", 0.4f }, { "o2pwmSrc", 1 }, { "lvl2", 0.60f },
+            { "noise", 0.105f }, { "shine", 0.62f } } },
+        { "Pohjoinen: Valoverho", dChords, 60, {
+            { "ftype", 16 }, { "cutoff", 17500 }, { "keyTrack", 0 }, { "e1a", 0.46f }, { "e1d", 2.7f },
+            { "e1s", 0.82f }, { "e1r", 1.8f }, { "e2a", 0.32f }, { "e2s", 0.92f }, { "e2r", 2.3f },
+            { "unison", 3 }, { "detune", 0.38f }, { "spread", 0.76f }, { "rvTime", 0.74f }, { "rvMix", 0.24f },
+            { "l1rate", 0.08f }, { "l1retrig", 0 }, { "l1exc", 0.52f }, { "excHz", 4150 }, { "excAmt", 0.39f },
+            { "volume", -6 }, { "o1saw", 0.5f }, { "o1pwsaw", 0.67f }, { "o1pwm", 0.72f }, { "o1pwmSrc", 1 },
+            { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 3 }, { "o2fine", -6 }, { "lvl2", 0.54f },
+            { "fm", 0.13f }, { "fmEnv", 0.1f }, { "chorus", 1 }, { "shine", 0.67f } } },
+        { "Pohjoinen: Jääkide", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o2saw", 0 }, { "o2sine", 1 }, { "lvl1", 0 },
+            { "lvl2", 0.8f }, { "ftype", 16 }, { "cutoff", 18000 }, { "e1a", 0.001f }, { "e1s", 0 },
+            { "e1r", 0.41f }, { "e2a", 0.002f }, { "e2d", 3.4f }, { "e2s", 0 }, { "e2r", 2.5f },
+            { "spread", 0.73f }, { "rvTime", 0.72f }, { "rvMix", 0.26f }, { "dlMix", 0.12f }, { "dlTime", 5 },
+            { "volume", 1 }, { "o1oct", 3 }, { "o1fine", 6 }, { "fm", 0.18f }, { "fmEnv", 0.47f },
+            { "e1d", 0.45f }, { "shine", 0.73f } } },
+        { "Pohjoinen: Hopeakello", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o2saw", 0 }, { "o2sine", 1 }, { "lvl1", 0 },
+            { "lvl2", 0.8f }, { "ftype", 16 }, { "cutoff", 18000 }, { "e1a", 0.001f }, { "e1s", 0 },
+            { "e1r", 0.41f }, { "e2a", 0.002f }, { "e2d", 3.4f }, { "e2s", 0 }, { "e2r", 2.5f },
+            { "spread", 0.73f }, { "rvTime", 0.72f }, { "rvMix", 0.26f }, { "dlMix", 0.12f }, { "dlTime", 5 },
+            { "volume", 1 }, { "o1semi", 9 }, { "o1fine", -12 }, { "o2oct", 3 }, { "o2pw", 0.31f },
+            { "fm", 0.21f }, { "fmEnv", 0.4f }, { "e1d", 0.84f }, { "shine", 0.56f }, { "unison", 2 },
+            { "detune", 0.17f }, { "excAmt", 0.23f } } },
     };
     return p;
 }

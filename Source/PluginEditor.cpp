@@ -393,7 +393,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     }
     {
         auto& s = section (2, "FM / RENGAS", cRed);   // v0.7
-        s.faders = { fader ("fm", "FM", cRed), fader ("fmEnv", "ENV 1", cRed), fader ("ring", "RENGAS", cRed) };
+        s.faders = { fader ("fm", "FM", cRed), fader ("fmEnv", "ENV 1", cRed), fader ("ring", "RENGAS", cRed), fader ("shine", "LOISTE", cOrange) };
     }
     {
         auto& s = section (2, "SOINTU", cYellow);
@@ -461,8 +461,14 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     content.addAndMakeVisible (prevPreset);
     content.addAndMakeVisible (nextPreset);
 
+    content.addAndMakeVisible (page);
+    page.onClick = [this] { showPage (! overview); };
     setTooltips();
     layoutContent();
+    for (const auto& d : jp::defs())
+        displayed.emplace_back (proc.apvts.getRawParameterValue (d.id), 0.0f);
+    displayed.emplace_back (&proc.morphNow, 0.0f);
+    showPage (true);
     syncPresetBox();
     updateEnables();
 
@@ -540,9 +546,120 @@ void JuniperEditor::layoutContent()
         }
     }
     // otsikkoalue: presetti-LCD oikealla
+    page.setBounds (contentW - kMargin - 560, 20, 162, 30);
     presetBox.setBounds (contentW - kMargin - 380, 20, 300, 30);
     prevPreset.setBounds (contentW - kMargin - 72, 20, 34, 30);
     nextPreset.setBounds (contentW - kMargin - 34, 20, 34, 30);
+}
+
+namespace
+{
+struct Group
+{
+    const char* title;
+    Colour colour;
+    const char* ids[4];
+    const char* labels[4];
+};
+const Group groups[] = {
+    { "01   Äänilähteet", cRed, { "lvl1","lvl2","sub","noise" }, { "DCO 1","DCO 2","Sub","Kohina" } },
+    { "02   Sointi", cOrange, { "fm","fmEnv","e1d","shine" }, { "FM","ENV 1 → FM","ENV 1 lasku","Loiste" } },
+    { "03   Stereo", cYellow, { "unison","detune","spread","analog" }, { "Unison","Epävire","Leveys","Analogisuus" } },
+    { "04   Suodin", cOrange, { "cutoff","reso","envAmt","drive" }, { "Taajuus","Resonanssi","ENV 1","Drive" } },
+    { "05   Voimakkuus", cTeal, { "e2a","e2d","e2s","e2r" }, { "Nousu","Lasku","Pito","Vapautus" } },
+    { "06   Tila ja lähtö", cBlue, { "excAmt","dlMix","rvMix","volume" }, { "Exciter","Viive","Kaiku","Taso" } }
+};
+
+Rectangle<int> groupArea (int i, int w, int h)
+{
+    const int cw = (w - 2 * kMargin - 2 * kGap) / 3;
+    const int ch = (h - kHeader - kMargin - kGap) / 2;
+    return { kMargin + (i % 3) * (cw + kGap), kHeader + (i / 3) * (ch + kGap), cw, ch };
+}
+}
+
+void JuniperEditor::showPage (bool simple)
+{
+    overview = simple;
+    for (auto& row : rows)
+        for (auto& s : row)
+        {
+            for (auto* f : s.faders) f->slider.setVisible (! simple);
+            for (auto& it : s.strip) it.comp->setVisible (! simple);
+        }
+    for (auto& step : steppers) step->setVisible (! simple);
+    if (! simple) layoutContent();
+    else for (int i = 0; i < 6; ++i)
+    {
+        const auto area = groupArea (i, contentW, contentH);
+        for (int j = 0; j < 4; ++j)
+        {
+            auto* slider = byId.at (groups[i].ids[j]);
+            slider->setBounds (area.getX() + (2*j+1) * area.getWidth() / 8 - 30,
+                               area.getY() + 143, 60, area.getHeight() - 208);
+            slider->setVisible (true);
+        }
+    }
+    page.setButtonText (simple ? "KOKO PANEELI" : jp::u8 ("YLEISNÄKYMÄ"));
+    content.repaint();
+}
+
+void JuniperEditor::paintOverview (Graphics& g)
+{
+    auto val = [this] (String id) { return proc.apvts.getRawParameterValue (id)->load(); };
+    auto wave = [&] (String prefix)
+    {
+        StringArray names;
+        if (val (prefix + "saw") > 0) names.add (val (prefix + "super") ? "super" : "saha");
+        if (val (prefix + "pulse") > 0) names.add ("pulssi");
+        if (val (prefix + "pwsaw") > 0) names.add ("tupla");
+        if (val (prefix + "sine") > 0) names.add ("sini");
+        if (val (prefix + "tri") > 0) names.add ("kolmio");
+        return names.isEmpty() ? String ("-") : names.joinIntoString ("+");
+    };
+    StringArray effects;
+    if (val ("distMix")) effects.add (jp::u8 ("Särö"));
+    if (val ("satModel")) effects.add ("Sat");
+    if (val ("chorus")) effects.add ("Chorus");
+    if (val ("phAmt")) effects.add ("Phaser");
+    if (val ("excAmt")) effects.add ("Exciter");
+    if (val ("dlMix")) effects.add ("Viive");
+    if (val ("rvMix")) effects.add ("Kaiku");
+    const bool fm = (val ("fm") || val ("fmEnv")) && (val ("o2sine") || val ("o2tri")) && val ("lvl2");
+    const String info[] = {
+        "1  " + wave ("o1") + "    /    2  " + wave ("o2"),
+        (fm ? jp::u8 ("DCO 1 → DCO 2") : String ("FM pois")) + (val ("shine") ? jp::u8 ("    ·    ENV 1 → Loiste") : String()),
+        String (roundToInt (val ("unison"))) + jp::u8 (" × unison    ·    ") + String (roundToInt (val ("voices"))) + jp::u8 (" äänen raja"),
+        proc.apvts.getParameter ("ftype")->getCurrentValueAsText(),
+        jp::u8 ("ENV 2 → VCA    ·    Morph ") + String (roundToInt (100 * proc.morphNow.load())) + " %",
+        effects.isEmpty() ? String ("Kuiva") : effects.joinIntoString (jp::u8 ("  ·  "))
+    };
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto area = groupArea (i, contentW, contentH);
+        const auto& group = groups[i];
+        g.setColour (Colour (0xff17181b));
+        g.fillRoundedRectangle (area.toFloat(), 9.0f);
+        g.setColour (group.colour);
+        g.fillRect (area.getX()+20, area.getY()+21, 5, 28);
+        g.setColour (ink);
+        g.setFont (uiFont (27));
+        g.drawText (jp::u8 (group.title), area.getX()+37, area.getY()+14, area.getWidth()-50, 40, Justification::centredLeft);
+        g.setColour (creamDark);
+        g.setFont (uiFont (19, false));
+        g.drawFittedText (info[i], area.reduced (20, 0).withTrimmedTop (54).withHeight (42), Justification::centredLeft, 2);
+        for (int j = 0; j < 4; ++j)
+        {
+            const int w = area.getWidth()/4, x = area.getX()+j*w;
+            g.setColour (ink);
+            g.setFont (uiFont (18));
+            g.drawFittedText (jp::u8 (group.labels[j]), x, area.getY()+105, w, 26, Justification::centred, 1);
+            const auto* id = group.ids[j];
+            g.setColour (group.colour.brighter (0.45f));
+            g.setFont (uiFont (21));
+            g.drawText (jp::formatValue (jp::findDef (id)->fmt, val (id)), x, area.getBottom()-52, w, 30, Justification::centred);
+        }
+    }
 }
 
 void JuniperEditor::resized()
@@ -594,6 +711,8 @@ void JuniperEditor::paintContent (Graphics& g)
             g.fillEllipse (r);
         }
     }
+
+    if (overview) { paintOverview (g); return; }
 
     // osiot
     for (auto& r : rows)
@@ -660,6 +779,16 @@ void JuniperEditor::updateEnables()
 
 void JuniperEditor::timerCallback()
 {
+    if (overview)
+    {
+        bool changed = false;
+        for (auto& entry : displayed)
+        {
+            const float value = entry.first->load();
+            if (value != entry.second) { entry.second = value; changed = true; }
+        }
+        if (changed) content.repaint (0, kHeader, contentW, contentH - kHeader);
+    }
     const int stamp = proc.programChanged.load();
     if (stamp != lastProgramStamp) { lastProgramStamp = stamp; syncPresetBox(); }
     if (morphStore.getToggleState() != proc.hasMorphB()) morphStore.setToggleState (proc.hasMorphB(), dontSendNotification);
@@ -718,6 +847,7 @@ void JuniperEditor::setTooltips()
     tip ("dlDamp", "Delayn toistojen diskantin vaimennus: 0 = kirkas (20 kHz), 40 % = ennen kiinteä 7 kHz, ylhäällä tumma (1,4 kHz). Jokainen toisto tummuu lisää.");
     tip ("fm", "FM: DCO 1 moduloi DCO 2:n sinin ja kolmion vaihetta (saha ja pulssit eivät muutu). DCO 1:n tason voi vetää mikserissä nollaan, modulaatio toimii silti. Viritys ratkaisee sävyn: DCO 2 kokonaisen kerrannaisen päässä (esim. DCO 1 32', DCO 2 8' +12 = 8:1) = harmoninen, kirkas kello; muu väli (esim. +7 tai +3,5 st) = epäharmoninen, metallinen. HIENO muutaman sentin sivuun = huojuva.");
     tip ("fmEnv", "ENV 1:n vaikutus FM-määrään (±). Pluck ja kello: FM 0, ENV 1 ylös ja ENV 1:lle lyhyt decay: isku on kirkas ja häntä puhdistuu.");
+    tip ("shine", "Itsenäinen oktaavikerros. ENV 1 muotoilee kirkkautta, Leveys erottaa parit stereossa myös yhdellä äänellä.");
     tip ("ring", "Rengasmodulaatio: DCO 1 x DCO 2 mikseriin (summa- ja erotustaajuudet). Sinien kvintti tai epävireinen väli = kellomainen, metallinen.");
     tip ("glide", "Portamento: aika, jossa sävel liukuu edellisestä nuotista uuteen.");
     tip ("glideMode", "POIS = ei liukua, AINA = jokainen nuotti liukuu, LEG = liukuu vain päällekkäin soitettaessa.");

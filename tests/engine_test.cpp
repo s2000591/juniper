@@ -159,6 +159,23 @@ int main (int argc, char** argv)
     const std::string dir = argc > 1 ? argv[1] : "build/out";
     int fails = 0;
 
+    // Loiste toimii itsenäisesti myös yhdellä äänellä. Leveys nollassa summa pysyy keskellä.
+    {
+        Params p = defaultParams();
+        p.lvl1 = p.lvl2 = p.analog = 0;
+        p.unison = 1;
+        p.shine = 0.6f;
+        const std::vector<Ev> notes { { 0, 60, true, 0.8f } };
+        p.spread = 0;
+        auto mono = render (p, notes, 0.3);
+        p.spread = 0.75f;
+        auto wide = render (p, notes, 0.3);
+        p.shine = 0;
+        auto muted = render (p, notes, 0.3);
+        if (mono.bad || wide.bad || muted.bad || mono.rms < 0.001 || mono.L != mono.R
+            || wide.L == wide.R || muted.peak > 1e-5) ++fails;
+    }
+
     // 1) suodintyyppien tasot (saha, C3, cutoff 1,2 kHz, reso 0,3) suhteessa IR3109:ään
     {
         std::printf ("Suodintasot (dB suhteessa IR3109:aan, sahan C3, cutoff 1200, reso 0.3, gain()-kertoimet mukana):\n");

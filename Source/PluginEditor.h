@@ -113,6 +113,11 @@ private:
     static constexpr int kRows = 4;
     std::vector<Section> rows[kRows];
 
+    juce::TextButton page;
+    bool overview = true;
+    std::vector<std::pair<std::atomic<float>*, float>> displayed;
+    void showPage (bool);
+    void paintOverview (juce::Graphics&);
     juce::ComboBox presetBox;
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };
     juce::TextButton morphStore { "TALLENNA B" }, morphClear { "POISTA B" };   // v0.8 MORPH
