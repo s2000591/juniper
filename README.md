@@ -7,7 +7,82 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Näytöt · 0.12.0
+
+**Verhot** näyttää muokattavan kerroksen ENV 1:n ja ENV 2:n. Vedä rengasta vaakasuunnassa säätääksesi aikaa ja pystysuunnassa säätääksesi väli- tai pitotasoa. Nousuhuippu ja vapautuksen pää liikkuvat vaakasuunnassa, pidon loppu pystysuunnassa. Väliaika-liuku ottaa ylimääräisen pisteen käyttöön ja poistaa sen. Isoissa näytöissä kunkin vaiheen leveys kasvaa logaritmisesti. Yläpalkin A/B-vertailu on lineaarinen. Pidon leveys on vakio.
+
+Valopiste näyttää kerroksen viimeksi alkaneen aktiivisen äänen vaiheen ja todellisen verhotason. Kesken nousun vapautettu nuotti, analogisuus ja morph voivat erottaa sen peruskäyrästä. Äänimoottorista luetaan vain pisteiden koordinaatit.
+
+**Soitto** näyttää pääsuotimen arvioidun vasteen 20 Hz – 20 kHz (pystyasteikko +18 … −54 dB). Se perustuu erillisen suodinmallin pieneen impulssiin ilman nuottikohtaista modulaatiota, HPF:ää tai efektejä. Epälineaariset ja ajassa muuttuvat mallit reagoivat eri tavoin eri tulotasoilla. Efektinäytön palkit näyttävät säätöjen määrät.
+
+## Verhot · 0.11.0
+
+Avaa **113 Alpha: Aallokko** ja valitse **Verhot**. Ylhäällä ENV 1 ohjaa mm. suodinta ja FM:ää, alhaalla ENV 2 äänenvoimakkuutta. Väliaika lisää nousuhuipun jälkeen lineaarisen siirtymän välitasolle. Tasaus vie siitä pitotasolle. Kokeile välitasoa pidon alapuolella saadaksesi toisen nousun. Alle 1 ms ohittaa välivaiheen. Vapautus alkaa heti koskettimen noustessa.
+
+Käyrät näyttävät muokattavan kerroksen perusasetukset. Pito on piirretty vakiomittaisena. Verhot-sivun kuvat skaalautuvat erikseen, yläpaneelin A ja B käyttävät yhteistä aika-asteikkoa. Soitto- ja Liike-sivuilla on samat pienoiskuvat.
+
+**112 Dual: Lasikehä** esittelee Dual Sinen. Verhot-sivun oikeassa reunassa kummallakin DCO:lla on siniin vaiheistettu osasävel 2–12. Lisätaso on suhteessa Sini-liukuun. Kuvassa näkyy siniosuus ilman ulkoista FM:ää, PWM:ää ja korkeiden sävelten vaimennusta. Uudet toiminnot ovat vanhoissa soundeissa pois päältä. Paneeli näyttää vanhan säädinpankin.
+
+## Duo · 0.10.0
+
+Avaa **Duo: Kiertorata**. Jääkide syttyy heti ja Avaruusasema aukeaa sen alla.
+Vasemman näytön ohjelmavalinta vaihtaa koko presetin. Alarivin näytössä ovat molempien
+kerrosten lähtösoundit. Muokkaukset säilyvät projektissa. Näyttöön jää lähtösoundin nimi.
+
+- **A / B** valitsee muokattavan kerroksen. **Lataa sointi** hakee siihen pankista
+  äänenmuodostuksen ilman efektejä. Toisen kerroksen asetukset jäävät paikoilleen.
+- **A + B** kytkee B:n soimaan seuraavasta nuotista alkaen. Kytkin pois soittaa pelkkää A:ta.
+  **MIX** liukuu A:sta B:hen ennen yhteistä efektiketjua. Keskellä kumpikin kuuluu puolella
+  amplitudilla. Kaksoisnapsautus palauttaa keskelle. B:n muokkaaminen onnistuu myös mykistettynä.
+- Näytön oranssi viiva piirtää A:n ja vihreä B:n voimakkuusverhon. Kuva on suuntaa antava,
+  pitojakso on vakiopituinen. Nupin arvo näyttää perusasetuksen myös morphin aikana.
+- **Soitto**, **Oskillaattorit** ja **Liike** ovat pikavalintoja samoihin parametreihin.
+  **Koko paneeli** sisältää myös efektit ja soiton asetukset. Oskillaattorin merkintä FM
+  kertoo moduloinnista silloinkin, kun sen suora mikseritaso on nolla.
+
+Molemmilla kerroksilla on oma polyfonia, DCO:t, LFO:t, suodin, verhot ja unison.
+Sointumuisti ja arp syöttävät samoja nuotteja kummallekin. Sointumuisti noudattaa A:n
+soittotilaa. Efektit, exciterin ohjaus LFO 1:stä (A), lähtötaso ja turvaketju ovat yhteisiä.
+Vanha morph muuttaa A:ta, yhteisiä säätimiä ja MIXiä. Se ei ylikirjoita B:n sointia.
+B:n automaatiotunnukset alkavat B_. Vanhojen parametrien järjestys ja ohjelmanumerot säilyvät.
+Kahdella kerroksella polyfonia ja laskentakuorma voivat lähes kaksinkertaistua.
+
+Lisäksi **Duo: Kuparikello** yhdistää Kupariverhon ja Hopeakellon.
+**Duo: Revontulet** yhdistää Valoverhon ja Kupariverhon.
+
+## Alpha PWM · 0.9.1
+
+Valitse **Alpha: PWM-saha** tai **Alpha: Kupariverho** ja avaa **Koko paneeli**.
+Kummankin DCO:n **ALPHA** vaihtaa kolmannen aallon rakennetta. Nosta kolmatta liukua,
+säädä Leveyttä ja lisää PWM:ää. Tavallinen saha ja SUPER toimivat itsenäisesti.
+Yleisnäkymässä kolmas aalto näkyy nimellä tupla tai Alpha PWM. Vanhoissa ohjelmissa
+molemmat kytkimet ovat pois.
+
+Tupla summaa kaksi sahaa. Alpha katkoo yhden rampin kaksi kertaa jaksossa ja vähentää
+sen tasakomponentin. Mallin lähtökohta on [Alpha Juno 2:n Saw 3:n oskilloskooppihavainto](https://www.kvraudio.com/forum/viewtopic.php?start=60&t=420194).
+Portin vaihe, vahvistus ja pulssinleveyden säätöalue ovat Juniperin omia valintoja.
+
+Vertailu: anna engine_test --render -komennolle presetiksi "Alpha: PWM-saha",
+"Hoover (Alpha)" tai "Alpha: Kupariverho" ja WAV-polun jälkeen aj-a (Tupla) tai
+aj-b (Alpha). Vain DCO 1:n ALPHA vaihtuu. Windows-koonnin Juniper-UI sisältää
+molemmat näkymät Kupariverholla.
+
+## Yleisnäkymä · 0.9.0
+
+Avausnäkymässä on 24 säädintä. Näet kummankin DCO:n aaltomuodot, FM-reitin, unisonin,
+suodinmallin, morphin ja efektit. Arvot näyttävät A-asetukset. Koko paneeli ja Yleisnäkymä
+vaihtavat näkymää samoilla säätimillä. Alla on aiemman version koko paneeli.
+
 ![Juniper](docs/ui.png)
+
+**Loiste** on itsenäinen äänilähde ennen suodinta. Kuusi hiukan eri vireisiin viritettyä
+siniparia seuraa kosketinta oktaaveittain (+1…+6). Ylimmät parit vaimenevat ennen
+Nyquist-taajuutta. Leveys toimii jo unisonilla 1. ENV 1 ja kosketusvoimakkuus muotoilevat
+tasoa. Kun molemmat DCO:t ovat kiinni, Loiste voi yhä soida. Oletusarvo 0 ohittaa sen.
+
+Kokeile pankin lopusta **Avaruusasema** (supersaha), **Valoverho** (PWM ja FM),
+**Jääkide** (yksi ääni) ja **Hopeakello** (kaksi unisonikerrosta). Vedä Loiste nollaan
+kuullaksesi pelkän pohjan. Pidennä ENV 1:n laskua, jos haluat kellon kirkkauden säilyvän.
 
 ## Ääniketju
 
@@ -19,7 +94,7 @@ Jokaisen valikon vieressä on ◀ ▶ (edellinen / seuraava). LUONNE himmenee su
 
 | Osa | Säätimet | Huom. |
 |---|---|---|
-| DCO 1 ja 2 | Saha, Pulssi, Tupla, Leveys, PWM, PWM-lähde, Oktaavi 32'–2', Vire, Hieno | Aallot sekoitetaan tasoilla kuten Junossa kytkimillä. **Tupla** = Alpha Junon PWM-saha: kaksi sahaa, joiden välimatka seuraa leveyttä (leveys 0 = oktaavi ylös). PWM:llä se sahaa ja kuoroilee, ja siitä syntyy hooverin pinta. Kaikki reunat ja sync-hypyt ovat PolyBLEP-korjattuja |
+| DCO 1 ja 2 | Saha, Pulssi, Tupla, Leveys, PWM, PWM-lähde, Oktaavi 32'–2', Vire, Hieno | Aallot sekoitetaan tasoilla kuten Junossa kytkimillä. **Tupla** on Alpha Junon inspiroima PWM-saha: kaksi sahaa, joiden välimatka seuraa leveyttä (leveys 0 = oktaavi ylös). PWM:llä se sahaa ja kuoroilee, ja siitä syntyy hooverin pinta. Kaikki reunat ja sync-hypyt ovat PolyBLEP-korjattuja |
 | Supersaha | SAHA/SUPER kummassakin DCO:ssa, S-DET ja S-MIX mikserissä | Kirjaston `kfx::Supersaw`: JP-8000-henkinen 7 sahan supersaha (Szabon suhteet ja tasokäyrät, JP:n detune-käyrä, vapaat vaiheet). Korvaa DCO:n sahan, ja sahan taso säätää sen voimakkuutta. Toimii myös unisonin ja syncin kanssa |
 | Sync | päälle/pois | DCO 2 synkronoituu DCO 1:een. Pitch-envelope kohteella "2" tekee klassiset sync-pyyhkäisyt |
 | Mikseri | DCO 1, DCO 2, Sub (−1 / −2 okt), Kohina, S-DET, S-MIX, ALIAS, ALKUVAIHE | **ALKUVAIHE** uudella nuotilla (legato jatkaa aina): VAP = vapaa kuten Junossa (isku vaihtelee), REUNA = DCO:t, supersaha ja sub alkavat joka kerta sahan reunasta (terävä, aina samanlainen isku, esim. psytrance-basso kickin perään), NOLLA = pehmeä napsuton alku. Unisonin kopiot alkavat kiinteistä, eri kohdista. **ALIAS** poistaa oskillaattorien kaistarajauksen: korkeat yläsävelet laskostuvat (lofi-kiilto), ja supersaha menee JP-8000-tilaan (naiivit sahat ja ylipäästö perustaajuudella kuten alkuperäisessä) |

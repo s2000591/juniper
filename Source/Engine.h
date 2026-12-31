@@ -66,6 +66,7 @@ inline double delayBeats (int idx)
 struct OscP
 {
     float saw = 1.0f, pulse = 0.0f, pwsaw = 0.0f; // aaltojen tasot
+    int harmonic = 2; float dual = 0.0f;
     float sine = 0.0f, tri = 0.0f;                // v0.7: sini ja kolmio (FM:n kantoaalto ja modulaattori)
     float pw = 0.0f;       // 0 = kantti / PWM-saha oktaavi ylös, 1 = kapea
     float pwm = 0.0f;      // modulaation määrä
@@ -73,6 +74,7 @@ struct OscP
     int oct = 0;           // -2..+2
     float semi = 0.0f;     // puolisävelet
     float fine = 0.0f;     // sentit
+    bool alpha = false;    // PWM-saha: oktaavipulssilla katkottu ramppi
     bool super = false;    // saha -> supersaha (kirjaston kfx::Supersaw, JP-8000-henkinen)
 };
 struct LfoP
@@ -87,12 +89,13 @@ struct LfoP
     float toAmp = 0.0f;    // 0..1 tremolo
     float toExc = 0.0f;    // v0.7: exciterin taajuus, oktaavit (±); globaali LFO (ei äänikohtaista viivettä)
 };
-struct Adsr { float a = 0.005f, d = 0.4f, s = 0.8f, r = 0.4f; };
+struct Adsr { float a = 0.005f, d = 0.4f, s = 0.8f, r = 0.4f, midTime = 0, midLevel = 0.4f; };
 
 struct Params
 {
     OscP osc[2];
     bool sync = false;
+    float shine = 0.0f; // Loiste: koskettimen oktaaviparit ennen suodinta
     float fm = 0.0f, fmEnv = 0.0f, ring = 0.0f;   // v0.7: FM-määrä (DCO 1 -> DCO 2), ENV 1 -> FM (±), rengasmodulaation taso
     float lvl1 = 1.0f, lvl2 = 0.0f, sub = 0.0f, noise = 0.0f;
     float ssDet = 0.5f, ssMix = 0.6f;        // supersahan detune ja mix (molemmat DCO:t)
@@ -120,6 +123,8 @@ struct Params
     int chord = 0;                           // chord memory: 0 = pois, muuten chordTable()-rivi
     int chordIv[3] = { 7, 12, 0 };           // Oma sointu: lisäsävelet puolisävelinä (0 = ei)
     float volumeDb = 0.0f;
+    bool layerOn = false;
+    float balance = 0.5f;
     int morphSrc = 0;                        // v0.8: 0 pois, 1 modpyörä, 2 aftertouch (laskenta pluginissa: Morph.h)
     float dlDamp = 0.4f;                     // v0.8: delayn toistojen diskantin vaimennus (0.4 = 7 kHz kuten ennen)
     float excAmt = 0.0f, excHz = 3000.0f;    // exciter (phaserin jälkeen, ennen delayta ja kaikua); 0 = pois
@@ -198,7 +203,9 @@ struct Shape
 {
     double a = 1, b = 0, c = 0, pw = 0.5; // saha, pulssi, PWM-saha, pulssin osuus (0.04..0.5)
     double d = 0, e = 0;                   // sini, kolmio (ei reunoja; FM siirtää näiden vaihetta)
+    double partial = 0; int harmonic = 2;
     double sm = 0;                         // v0.8: sinin sisäinen FM 1:1 (LEVEYS): sin (2πp + sm sin 2πp), NL3:n Dual Sine -henkinen
+    bool alpha = false;
     bool raw = false;                      // aliasointi: reunat ilman BLEP-korjausta (lofi)
     // pm = vaihemodulaatio jaksoina (FM): vaikuttaa siniin ja kolmioon; saha ja pulssit pysyvät (reunakorjaus säilyy)
     double at (double p, double pm = 0.0) const
@@ -206,17 +213,28 @@ struct Shape
         const double s = 2.0 * p - 1.0;
         const double q = (p < pw ? 1.0 : -1.0) - (2.0 * pw - 1.0);   // AC-kytketty pulssi
         double p2 = p + pw; if (p2 >= 1.0) p2 -= 1.0;
-        double y = a * s + b * q + c * 0.5 * (s + 2.0 * p2 - 1.0);
+        double y = a * s + b * q;
+        if (alpha)
+        {
+            // Alpha Juno Saw 3 -tulkinta: nouseva 0..1 ramppi, portti auki
+            // kummankin puolijakson lopussa. Vähennä tarkka jakson keskiarvo.
+            const double gate = p < 0.5 ? 0.5 : 1.0;
+            const double dc = pw * (0.75 - 0.25 * pw);
+            y += c * 1.6 * ((p >= gate - 0.5 * pw ? p : 0.0) - dc);
+        }
+        else y += c * 0.5 * (s + 2.0 * p2 - 1.0);
         if (d != 0.0 || e != 0.0)
         {
             double pp = p + pm; pp -= std::floor (pp);
             if (d != 0.0) y += d * std::sin (2.0 * kPi * pp + sm * std::sin (2.0 * kPi * pp));
+            if (partial > 0 && d != 0)
+                y += d * partial * std::sin (2.0 * kPi * harmonic * pp);
             if (e != 0.0) y += e * (pp < 0.25 ? 4.0 * pp : pp < 0.75 ? 2.0 - 4.0 * pp : 4.0 * pp - 4.0);
         }
         return y;
     }
     // reunat välillä (p0, p1]; tEnd = segmentin lopun etäisyys näytteeseen n
-    void edges (double p0, double p1, double inc, double tEnd, double& before, double& after) const
+    void edges (double p0, double p1, double inc, double tEnd, double& before, double& after, double lastPw = -1.0) const
     {
         if (raw) return;
         auto hit = [&] (double e, double h)
@@ -230,20 +248,43 @@ struct Shape
                     after -= 0.5 * h * (1.0 - d) * (1.0 - d);
                 }
         };
-        hit (0.0, -2.0 * a + 2.0 * b - c);
+        if (! alpha)
+        {
+            hit (0.0, -2.0 * a + 2.0 * b - c);
+            hit (pw, -2.0 * b);
+            hit (1.0 - pw, -c);
+            return;
+        }
+        const double gain = 1.6 * c;
+        hit (0.0, -2.0 * a + 2.0 * b - gain);
         hit (pw, -2.0 * b);
-        hit (1.0 - pw, -c);
+        hit (0.5, -0.5 * gain);
+        // Liikkuvat avausreunat. PWM voi ohittaa vaiheen myös takaperin.
+        const double from = lastPw < 0 ? pw : lastPw;
+        for (double end : { 0.5, 1.0, 1.5 })
+        {
+            const double u = p0 + 0.5 * from - end;
+            const double v = p1 + 0.5 * pw - end;
+            if ((u < 0) == (v < 0)) continue;
+            const double frac = -u / (v - u);
+            const double h = gain * (end - (end > 1 ? 1 : 0) - 0.5 * (from + frac * (pw - from)));
+            const double jump = v > u ? h : -h;
+            const double d = std::clamp ((p1 - p0) * (1.0 - frac) / inc + tEnd, 0.0, 1.0);
+            before += 0.5 * jump * d * d;
+            after -= 0.5 * jump * (1.0 - d) * (1.0 - d);
+        }
     }
 };
 
 struct Dco
 {
-    double ph = 0.0, y1 = 0.0;
+    double ph = 0.0, y1 = 0.0, previousPw = -1.0;
     double tick (const Shape& sh, double inc, bool& wrapped, double& dWrap, double pm = 0.0)
     {
         const double p0 = ph;
         double p1 = p0 + inc, bef = 0.0, aft = 0.0;
-        sh.edges (p0, p1, inc, 0.0, bef, aft);
+        sh.edges (p0, p1, inc, 0.0, bef, aft, previousPw);
+        previousPw = sh.alpha ? sh.pw : -1.0;
         wrapped = p1 >= 1.0;
         if (wrapped) { dWrap = (p1 - 1.0) / inc; p1 -= 1.0; }
         ph = p1;
@@ -256,15 +297,19 @@ struct Dco
     {
         const double p0 = ph, pe = p0 + inc * (1.0 - dm);
         double bef = 0.0, aft = 0.0;
-        sh.edges (p0, pe, inc, dm, bef, aft);
-        const double h = sh.at (0.0, pm) - sh.at (pe >= 1.0 ? pe - 1.0 : pe, pm);
+        const double splitPw = previousPw < 0 ? sh.pw : sh.pw + dm * (previousPw - sh.pw);
+        Shape first = sh;
+        if (sh.alpha) first.pw = splitPw;
+        first.edges (p0, pe, inc, dm, bef, aft, previousPw);
+        const double h = first.at (0.0, pm) - first.at (pe >= 1.0 ? pe - 1.0 : pe, pm);
         if (! sh.raw)
         {
             bef += 0.5 * h * dm * dm;
             aft -= 0.5 * h * (1.0 - dm) * (1.0 - dm);
         }
         const double p1 = inc * dm;
-        sh.edges (0.0, p1, inc, 0.0, bef, aft);
+        sh.edges (0.0, p1, inc, 0.0, bef, aft, splitPw);
+        previousPw = sh.alpha ? sh.pw : -1.0;
         ph = p1;
         const double out = y1 + bef;
         y1 = sh.at (p1, pm) + aft;
@@ -276,20 +321,46 @@ struct Dco
 // ADSR: analoginen (attack kohti 1,3:a, decay ja release eksponentiaalisia)
 struct Env
 {
-    enum Stage { Idle, Attack, Decay, Release } st = Idle;
+    enum Stage { Idle, Attack, Middle, Decay, Release } st = Idle;
+    // Display position: phase number plus normalized time within that phase.
+    uint64_t ticks = 0;
+    double displayRate = 48000;
+    float position (const Adsr& shape) const
+    {
+        const double seconds = (double) ticks / displayRate;
+        auto fraction = [seconds] (float time) { return (float) std::min (0.99999, seconds / std::max (0.0005, (double) time)); };
+        switch (st)
+        {
+            case Attack: return fraction (shape.a);
+            case Middle: return 1 + (float) middlePos;
+            case Decay: return seconds < shape.d ? 2 + fraction (shape.d) : 3.5f;
+            case Release: return 4 + fraction (shape.r);
+            default: return -1;
+        }
+    }
+    double middleStep = 0, middlePos = 0, middleLevel = 0;
     double v = 0.0, kA = 0.01, kD = 0.001, kR = 0.001, sus = 0.8;
     void set (const Adsr& e, double fs, double scale)
     {
         auto k = [&] (double t, double div) { return 1.0 - std::exp (-1.0 / (std::max (0.0005, t * scale / div) * fs)); };
         kA = k (e.a, 1.466); kD = k (e.d, 4.6); kR = k (e.r, 4.6); sus = e.s;
+        middleStep = e.midTime >= 0.001f ? 1.0 / (e.midTime * scale * fs) : 0;
+        middleLevel = e.midLevel; displayRate = fs * scale;
     }
-    void gateOn() { st = Attack; }
-    void gateOff() { if (st != Idle) st = Release; }
+    void gateOn() { st = Attack; ticks = 0; }
+    void gateOff() { if (st != Idle && st != Release) { st = Release; ticks = 0; } }
     double tick()
     {
+        ++ticks;
         switch (st)
         {
-            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; st = Decay; } break;
+            case Attack: v += (1.3 - v) * kA; if (v >= 1.0) { v = 1.0; middlePos = 0; ticks = 0; st = middleStep > 0 ? Middle : Decay; } break;
+            case Middle:
+                if (middleStep == 0) { ticks = 0; st = Decay; break; }
+                v += (middleLevel - v) * std::min (1.0, middleStep / (1.0 - middlePos));
+                middlePos += middleStep;
+                if (middlePos >= 1.0 - 1e-10) { ticks = 0; st = Decay; }
+                break;
             case Decay: v += (sus - v) * kD; break;
             case Release: v -= v * kR; if (v < 1.0e-5) { v = 0.0; st = Idle; } break;
             default: break;
@@ -427,6 +498,9 @@ public:
         for (int o = 0; o < 2; ++o)
             for (int k = 0; k < kMaxUni; ++k) ss[o][k].reset ((uint32_t) (index * 97 + o * 31 + k * 7 + 5));
         subO.ph = rng.uni();
+        auto seed = rng; // vanhojen ohjelmien satunnaisjono ei muutu
+        for (auto& h : sheen) h = { seed.uni(), 0, 0 };
+        shineNow = 0;
         filt[0].prepare (fs, (uint32_t) (index * 2 + 1));
         filt[1].prepare (fs, (uint32_t) (index * 2 + 2));
         hpL.reset(); hpR.reset();
@@ -439,6 +513,7 @@ public:
     bool isReleased() const { return state == On && released; }
     bool isFading() const { return state == Fading; }
     int note() const { return curNote; }
+    const Env& envelope (int index) const { return index == 0 ? env1 : env2; }
     double level() const { return env2.v; }
     long age() const { return startedAt; }
     bool sustained = false;
@@ -464,6 +539,7 @@ public:
         }
         if (! wasOn)
         {
+            shineNow = p.shine;
             filt[0].reset(); filt[1].reset(); y1L = y1R = 0;
             // unison: kopiot satunnaisesta vaiheesta, ettei iskuun tule toistuvaa vaihepyyhkäisyä
             if (p.unison > 1 && p.oscStart == osFree) for (auto& o : osc) for (auto& d : o) d.ph = rng.uni();
@@ -502,7 +578,7 @@ public:
         if (state == Off) return;
         const Params& p = *c.p;
         const int uni = std::clamp (p.unison, 1, kMaxUni);
-        const bool stereo = uni > 1 && p.spread > 0.01f;
+        const bool stereo = (uni > 1 || p.shine > 0 || shineNow > 0) && p.spread > 0.01f;
         const double kFade = std::exp (-1.0 / (0.004 * fs));
         const int ft = std::clamp (p.filterType, 0, fCount - 1);
         filt[0].setType (ft); filt[1].setType (ft);
@@ -569,6 +645,25 @@ public:
                 else sL += lvl1 * o1 + lvl2 * o2 + rm;
             }
             sL *= uniNorm; sR *= uniNorm;
+            if (p.shine > 0 || shineNow > 0)
+            {
+                shineNow += kFm * (p.shine - shineNow);
+                if (shineNow < 1e-7 && p.shine == 0) shineNow = 0;
+                double pair[2] {};
+                for (int j = 0; j < 12; ++j)
+                {
+                    auto& h = sheen[j];
+                    if (h.gain == 0) continue;
+                    h.phase += h.step;
+                    if (h.phase >= 1.0) h.phase -= 1.0;
+                    pair[j & 1] += h.gain * std::sin (2.0 * kPi * h.phase);
+                }
+                const double amount = shineNow * (0.18 + 0.82 * e1) * (0.45 + 0.55 * velocity);
+                const double mid = amount * (pair[0] + pair[1]);
+                const double side = stereo ? amount * p.spread * (pair[0] - pair[1]) : 0.0;
+                sL += mid + side;
+                sR += mid - side;
+            }
             bool ws; double ds;
             const double so = subL > 0.0 ? subL * subO.tick (subShape, subInc, ws, ds) : 0.0;
             const double no = noiseL > 0.0 ? noiseL * rng.bi() : 0.0;
@@ -593,6 +688,9 @@ private:
     int idx = 0;
     Rng rng;
     double cardTune = 0, cardCut = 0, cardEnv = 0, cardPw = 0;
+    struct Partial { double phase = 0, step = 0, gain = 0; };
+    Partial sheen[12];
+    double shineNow = 0;
     double cardDet[kMaxUni] {};   // äänipaikan oma pieni detune-poikkeama: soinnun sävelet eivät huoju samassa tahdissa
     std::array<std::array<Dco, kMaxUni>, 2> osc {};
     kfx::Supersaw ss[2][kMaxUni];
@@ -676,6 +774,20 @@ private:
         const double vib = lv[0] * (p.lfo[0].toPitch + c.modWheel * p.mwVib) + lv[1] * p.lfo[1].toPitch;
         const double base = pitch + c.bendSt + vib + an * (0.06 * cardTune);
         const double pe = p.penvAmt * penv;
+        if (p.shine > 0 || shineNow > 0)
+        {
+            // Erillinen rekisteri seuraa soivaa kosketinta, ei DCO:n oktaavivalintaa.
+            const double step = 440.0 * std::exp2 ((base - 69.0) / 12.0) / fs;
+            constexpr double level[] = { 0.12, 0.18, 0.33, 0.30, 0.22, 0.14 };
+            constexpr double offset[] = { -0.0031, 0.0036, 0.0025, -0.0038, -0.0022, 0.0019,
+                                           0.0014, -0.0017, -0.0009, 0.0011, 0.00065, -0.00052 };
+            for (int j = 0; j < 12; ++j)
+            {
+                auto& h = sheen[j];
+                h.step = step * (2 << (j / 2)) * (1.0 + offset[j] * (1.0 + 0.1 * cardTune));
+                h.gain = level[j / 2] * std::clamp ((0.46 - h.step) / 0.10, 0.0, 1.0);
+            }
+        }
         for (int o = 0; o < 2; ++o)
         {
             const OscP& op = p.osc[o];
@@ -701,6 +813,10 @@ private:
             }
             const double w = std::clamp (op.pw + op.pwm * mod + 0.02 * an * cardPw, 0.0, 0.92);
             sh[o].a = op.super ? 0.0 : op.saw; sh[o].b = op.pulse; sh[o].c = op.pwsaw; sh[o].d = op.sine; sh[o].e = op.tri;
+            sh[o].alpha = op.alpha && op.pwsaw > 0.0f;
+            // Fade out the added partial near Nyquist, allowing for unison spread.
+            sh[o].harmonic = op.harmonic;
+            sh[o].partial = op.dual * std::clamp ((0.46 - 1.04 * op.harmonic * f / fs) / 0.10, 0.0, 1.0);
             sh[o].raw = p.alias;
             subShape.raw = p.alias;
             superL[o] = op.super ? 1.15 * op.saw : 0.0;
@@ -725,7 +841,7 @@ private:
         const double anOct = an * 0.12 * cardCut;
         const double cut = std::clamp (p.cutoff * std::exp2 (kt + envOct + velOct + lfoOct + anOct), 20.0, 20000.0);
         filt[0].set (cut, p.reso, p.drive, p.luonne, an);
-        if (uni > 1 && p.spread > 0.01f) filt[1].set (cut * (1.0 + 0.01 * an), p.reso, p.drive, p.luonne, an);
+        if ((uni > 1 || p.shine > 0 || shineNow > 0) && p.spread > 0.01f) filt[1].set (cut * (1.0 + 0.01 * an), p.reso, p.drive, p.luonne, an);
 
         // tremolo
         trem = 1.0;
@@ -760,53 +876,30 @@ inline const ChordDef* chordTable()
 constexpr int kChordCount = 15, kChordOwn = 14;
 
 // ---------------------------------------------------------------------------
-class Engine
+// Kaksi erillistä äänipankkia. Nuottien jako, sustain, LFO:t ja vapautukset
+// pysyvät kerroskohtaisina myös silloin, kun vain toinen kerros on monofoninen.
+class VoiceBank
 {
 public:
     static constexpr int kPool = 24, kMaxVoices = 16;
-    static constexpr double kMaster = 0.8;
-
-    void prepare (double sampleRate)
+    void prepare (double rate, int offset, size_t count)
     {
-        fs = sampleRate;
-        for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i);
-        for (auto& d : dist) d.prepare (fs);
-        sat.setFixedLatency (true); sat.prepare (fs);
-        chorus.prepare (fs);
-        exciter.prepare (fs);
-        for (auto& ph : phaser) ph.prepare (fs);
-        delay.prepare (fs, 6.0);
-        sali.prepare (fs, 11);
-        levy.prepare (fs, 12);
-        huone.prepare (fs, 13);
-        jousi.prepare (fs, 14);
-        aukko.prepare (fs, 15);
-        meri.prepare (fs, 16);
-        grng.seed (99);
-        glfoPh[0] = glfoPh[1] = 0.0;
-        glfoSh[0] = glfoSh[1] = 0.0;
-        allNotesOff (true);
-        applyFx();
+        fs = rate;
+        for (int i = 0; i < kPool; ++i) voices[(size_t) i].prepare (fs, i + offset);
+        for (auto& v : glfo) v.reserve (count / Voice::kCtl + 2);
+        grng.seed ((uint32_t) (99 + offset));
+        glfoPh[0] = glfoPh[1] = glfoSh[0] = glfoSh[1] = 0;
+        sus = false;
     }
-    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency() + kfx::Saturaatio::latency(); }
-
-    void setParams (const Params& np)
+    void stop (bool hard)
     {
-        if (np.voiceMode != p.voiceMode) allNotesOff (false);
-        if (np.arpOn != p.arpOn) { arpStop(); arpN = 0; arpDown = 0; allNotesOff (false); }
-        if (! np.arpLatch && p.arpLatch && arpDown == 0) { arpStop(); arpN = 0; }   // LATCH pois: pidetyt pois
-        p = np;
-        applyFx();
+        nHeld = 0;
+        for (auto& v : voices)
+        {
+            v.sustained = false;
+            if (hard) v.kill(); else v.release();
+        }
     }
-    void setTransport (double bpm_, double ppq_, bool playing_)
-    {
-        bpm = bpm_ > 1.0 ? bpm_ : 120.0;
-        playing = playing_;
-        if (playing_) { ppq = ppq_; arpClock = ppq_; }
-    }
-    void pitchBend (double norm) { bendNorm = std::clamp (norm, -1.0, 1.0); }
-    void modWheel (double v) { mw = std::clamp (v, 0.0, 1.0); }
-
     void sustainPedal (bool down)
     {
         sus = down;
@@ -815,38 +908,7 @@ public:
                 if (v.sustained) { v.sustained = false; v.release(); }
     }
 
-    // soitetut nuotit: arpeggiaattorin kautta, jos se on päällä
-    void noteOn (int note, float vel) { if (p.arpOn) arpKeyDown (note, vel); else playNote (note, vel); }
-    void noteOff (int note) { if (p.arpOn) arpKeyUp (note); else stopNote (note); }
-
-    // chord memory: perussävel + soinnun lisäsävelet (vain poly-tilassa)
-    void playNote (int note, float vel)
-    {
-        noteOnRaw (note, vel);
-        int iv[4]; const int k = chordNotes (iv);
-        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOnRaw (note + iv[i], vel);
-    }
-    void stopNote (int note)
-    {
-        noteOffRaw (note);
-        int iv[4]; const int k = chordNotes (iv);
-        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOffRaw (note + iv[i]);
-    }
-    int chordNotes (int* iv) const
-    {
-        if (p.voiceMode != vmPoly || p.chord <= 0 || p.chord >= kChordCount) return 0;
-        if (p.chord == kChordOwn)
-        {
-            int k = 0;
-            for (int x : p.chordIv) if (x != 0) iv[k++] = x;
-            return k;
-        }
-        const auto& c = chordTable()[p.chord];
-        for (int i = 0; i < c.n; ++i) iv[i] = c.iv[i];
-        return c.n;
-    }
-
-    void noteOnRaw (int note, float vel)
+    void noteOnRaw (int note, float vel, const Params& p)
     {
         ++stamp;
         const bool anyHeld = nHeld > 0;
@@ -894,7 +956,7 @@ public:
         if (slot) slot->start (note, vel, from, glide, true, stamp, p);
     }
 
-    void noteOffRaw (int note)
+    void noteOffRaw (int note, const Params& p)
     {
         remove (note);
         if (p.voiceMode != vmPoly)
@@ -921,14 +983,185 @@ public:
             }
     }
 
+    void render (float* L, float* R, int n, const Params& p, double bpm,
+                 double ppq, bool playing, double bendNorm, double mw)
+    {
+        // globaalit LFO:t ohjausaskelittain (vapaa vaihe tai tahdistettuna isännän ppq:sta)
+        const int steps = n / Voice::kCtl + 2;
+        for (int i = 0; i < 2; ++i)
+        {
+            if ((int) glfo[i].size() < steps) glfo[i].resize ((size_t) steps);
+            const LfoP& l = p.lfo[i];
+            const double beats = syncBeats (l.sync);
+            const double hz = beats > 0.0 ? bpm / 60.0 / beats : (double) l.rate;
+            if (beats > 0.0 && playing) glfoPh[i] = ppq / beats - std::floor (ppq / beats);
+            for (int s = 0; s < steps; ++s)
+            {
+                glfo[i][(size_t) s] = lfoWave (l.shape, glfoPh[i], glfoSh[i]);
+                if (s * Voice::kCtl < n)
+                {
+                    glfoPh[i] += hz * Voice::kCtl / fs;
+                    if (glfoPh[i] >= 1.0) { glfoPh[i] -= std::floor (glfoPh[i]); glfoSh[i] = grng.bi(); }
+                }
+            }
+        }
+        Ctx c;
+        c.p = &p; c.fs = fs; c.bpm = bpm;
+        c.bendSt = bendNorm * p.bend;
+        c.modWheel = mw;
+        c.glfo[0] = glfo[0].data(); c.glfo[1] = glfo[1].data();
+
+        c.nSteps = steps;
+        for (auto& v : voices) v.render (L, R, n, c);
+
+    }
+    const Voice* latest() const
+    {
+        const Voice* last = nullptr;
+        for (const auto& voice : voices)
+            if (!voice.isOff() && !voice.isFading() && (!last || voice.age() > last->age())) last = &voice;
+        return last;
+    }
+    int activeVoices() const
+    {
+        int a = 0;
+        for (auto& v : voices) if (! v.isOff()) ++a;
+        return a;
+    }
+
+    std::vector<double> glfo[2];
+private:
+    double fs = 48000;
+    bool sus = false;
+    std::array<Voice, kPool> voices;
+    int rr = 0;
+    long stamp = 0;
+    double lastPitch = -1.0;
+    std::array<int, 32> held {};
+    int nHeld = 0;
+    double glfoPh[2] {}, glfoSh[2] {};
+    Rng grng;
+
+    void push (int note)
+    {
+        remove (note);
+        if (nHeld == (int) held.size()) { std::rotate (held.begin(), held.begin() + 1, held.end()); --nHeld; }
+        held[(size_t) nHeld++] = note;
+    }
+    void remove (int note)
+    {
+        for (int i = 0; i < nHeld; ++i)
+            if (held[(size_t) i] == note)
+            {
+                for (int j = i; j < nHeld - 1; ++j) held[(size_t) j] = held[(size_t) j + 1];
+                --nHeld;
+                return;
+            }
+    }
+};
+
+class Engine
+{
+public:
+    static constexpr int kPool = VoiceBank::kPool, kMaxVoices = VoiceBank::kMaxVoices;
+    static constexpr double kMaster = 0.8;
+
+    void prepare (double sampleRate, int maxBlock = 4096)
+    {
+        fs = sampleRate;
+        const size_t count = (size_t) std::max (4096, maxBlock);
+        leftB.reserve (count); rightB.reserve (count);
+        a.prepare (fs, 0, count);
+        b.prepare (fs, kPool, count);
+        blend = p.layerOn ? p.balance : 0.0;
+        blendRate = 1.0 - std::exp (-1.0 / (0.008 * fs));
+        for (auto& d : dist) d.prepare (fs);
+        for (auto& channel : distDl) channel.fill (0.0f);
+        distDw = 0;
+        sat.setFixedLatency (true); sat.prepare (fs);
+        chorus.prepare (fs);
+        exciter.prepare (fs);
+        for (auto& ph : phaser) ph.prepare (fs);
+        delay.prepare (fs, 6.0);
+        sali.prepare (fs, 11);
+        levy.prepare (fs, 12);
+        huone.prepare (fs, 13);
+        jousi.prepare (fs, 14);
+        aukko.prepare (fs, 15);
+        meri.prepare (fs, 16);
+        allNotesOff (true);
+        applyFx();
+    }
+    static constexpr int latencySamples() { return kh::Oversampler2x::latency() + kfx::Dist::latency() + kfx::Saturaatio::latency(); }
+
+    void setParams (const Params& np) { setLayers (np, np); }
+
+    void setLayers (const Params& np, const Params& second)
+    {
+        if (second.voiceMode != layerB.voiceMode) b.stop (false);
+        if (! np.layerOn && p.layerOn) b.stop (false);
+        layerB = second;
+        if (np.voiceMode != p.voiceMode) allNotesOff (false);
+        if (np.arpOn != p.arpOn) { arpStop(); arpN = 0; arpDown = 0; allNotesOff (false); }
+        if (! np.arpLatch && p.arpLatch && arpDown == 0) { arpStop(); arpN = 0; }   // LATCH pois: pidetyt pois
+        p = np;
+        applyFx();
+    }
+    void setTransport (double bpm_, double ppq_, bool playing_)
+    {
+        bpm = bpm_ > 1.0 ? bpm_ : 120.0;
+        playing = playing_;
+        if (playing_) { ppq = ppq_; arpClock = ppq_; }
+    }
+    void pitchBend (double norm) { bendNorm = std::clamp (norm, -1.0, 1.0); }
+    void modWheel (double v) { mw = std::clamp (v, 0.0, 1.0); }
+
+    void sustainPedal (bool down) { a.sustainPedal (down); b.sustainPedal (down); }
+    void noteOnRaw (int note, float vel)
+    {
+        a.noteOnRaw (note, vel, p);
+        if (p.layerOn) b.noteOnRaw (note, vel, layerB);
+    }
+    void noteOffRaw (int note)
+    {
+        a.noteOffRaw (note, p);
+        if (p.layerOn) b.noteOffRaw (note, layerB);
+    }
+
+    // soitetut nuotit: arpeggiaattorin kautta, jos se on päällä
+    void noteOn (int note, float vel) { if (p.arpOn) arpKeyDown (note, vel); else playNote (note, vel); }
+    void noteOff (int note) { if (p.arpOn) arpKeyUp (note); else stopNote (note); }
+
+    // chord memory: perussävel + soinnun lisäsävelet (vain poly-tilassa)
+    void playNote (int note, float vel)
+    {
+        noteOnRaw (note, vel);
+        int iv[4]; const int k = chordNotes (iv);
+        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOnRaw (note + iv[i], vel);
+    }
+    void stopNote (int note)
+    {
+        noteOffRaw (note);
+        int iv[4]; const int k = chordNotes (iv);
+        for (int i = 0; i < k; ++i) if (note + iv[i] >= 0 && note + iv[i] <= 127) noteOffRaw (note + iv[i]);
+    }
+    int chordNotes (int* iv) const
+    {
+        if (p.voiceMode != vmPoly || p.chord <= 0 || p.chord >= kChordCount) return 0;
+        if (p.chord == kChordOwn)
+        {
+            int k = 0;
+            for (int x : p.chordIv) if (x != 0) iv[k++] = x;
+            return k;
+        }
+        const auto& c = chordTable()[p.chord];
+        for (int i = 0; i < c.n; ++i) iv[i] = c.iv[i];
+        return c.n;
+    }
+
     void allNotesOff (bool hard)
     {
-        nHeld = 0;
-        for (auto& v : voices)
-        {
-            v.sustained = false;
-            if (hard) v.kill(); else v.release();
-        }
+        a.stop (hard); b.stop (hard);
         arpStop(); arpN = 0; arpDown = 0;
         if (hard)
         {
@@ -961,34 +1194,24 @@ public:
 
     void renderBlock (float* L, float* R, int n)
     {
-        // globaalit LFO:t ohjausaskelittain (vapaa vaihe tai tahdistettuna isännän ppq:sta)
-        const int steps = n / Voice::kCtl + 2;
-        for (int i = 0; i < 2; ++i)
+        a.render (L, R, n, p, bpm, ppq, playing, bendNorm, mw);
+        if (p.layerOn || blend > 0)
         {
-            if ((int) glfo[i].size() < steps) glfo[i].resize ((size_t) steps);
-            const LfoP& l = p.lfo[i];
-            const double beats = syncBeats (l.sync);
-            const double hz = beats > 0.0 ? bpm / 60.0 / beats : (double) l.rate;
-            if (beats > 0.0 && playing) glfoPh[i] = ppq / beats - std::floor (ppq / beats);
-            for (int s = 0; s < steps; ++s)
+            leftB.resize ((size_t) n); rightB.resize ((size_t) n);
+            std::fill (leftB.begin(), leftB.end(), 0.0f);
+            std::fill (rightB.begin(), rightB.end(), 0.0f);
+            b.render (leftB.data(), rightB.data(), n, layerB, bpm, ppq, playing, bendNorm, mw);
+            const double target = p.layerOn ? p.balance : 0.0;
+            for (int i = 0; i < n; ++i)
             {
-                glfo[i][(size_t) s] = lfoWave (l.shape, glfoPh[i], glfoSh[i]);
-                if (s * Voice::kCtl < n)
-                {
-                    glfoPh[i] += hz * Voice::kCtl / fs;
-                    if (glfoPh[i] >= 1.0) { glfoPh[i] -= std::floor (glfoPh[i]); glfoSh[i] = grng.bi(); }
-                }
+                blend += (target - blend) * blendRate;
+                L[i] += (float) (blend * (leftB[(size_t) i] - L[i]));
+                R[i] += (float) (blend * (rightB[(size_t) i] - R[i]));
             }
+            if (! p.layerOn && blend < 0.00001) { b.stop (true); blend = 0; }
         }
-        Ctx c;
-        c.p = &p; c.fs = fs; c.bpm = bpm;
-        c.bendSt = bendNorm * p.bend;
-        c.modWheel = mw;
-        c.glfo[0] = glfo[0].data(); c.glfo[1] = glfo[1].data();
-
-        c.nSteps = steps;
-        for (auto& v : voices) v.render (L, R, n, c);
-
+        const auto& glfo = a.glfo;
+        const int steps = n / Voice::kCtl + 2;
         const double vol = kMaster * std::pow (10.0, p.volumeDb / 20.0);
         const bool doDist = p.distMix > 0.001f, doPh = p.phAmt > 0.001f, doDl = p.dlMix > 0.001f, doRv = p.rvMix > 0.001f, doExc = p.excAmt > 0.001f;
         const double dPpq = bpm / 60.0 / fs;
@@ -1045,26 +1268,33 @@ public:
         }
     }
 
-    int activeVoices() const
+    // Read on the audio thread only. Pack each point into one lock-free word.
+    std::array<uint32_t,2> indicators (bool second) const
     {
-        int a = 0;
-        for (auto& v : voices) if (! v.isOff()) ++a;
-        return a;
+        std::array<uint32_t,2> points {};
+        if (second && !p.layerOn) return points;
+        if (auto* voice = (second ? b : a).latest())
+        {
+            const auto& patch = second ? layerB : p;
+            for (int i=0; i<2; ++i)
+            {
+                const auto& env = voice->envelope (i);
+                const auto pos = env.position (i ? patch.env2 : patch.env1);
+                if (pos >= 0)
+                    points[(size_t)i] = ((1u + (uint32_t)(pos * 10000)) << 16) | (uint32_t)(env.v * 65535);
+            }
+        }
+        return points;
     }
+    int activeVoices() const { return a.activeVoices() + b.activeVoices(); }
 
 private:
     double fs = 48000.0, bpm = 120.0, ppq = 0.0, bendNorm = 0.0, mw = 0.0;
-    bool playing = false, sus = false;
-    Params p;
-    std::array<Voice, kPool> voices;
-    int rr = 0;
-    long stamp = 0;
-    double lastPitch = -1.0;
-    std::array<int, 32> held {};
-    int nHeld = 0;
-    std::vector<double> glfo[2];
-    double glfoPh[2] {}, glfoSh[2] {};
-    Rng grng;
+    bool playing = false;
+    Params p, layerB;
+    VoiceBank a, b;
+    double blend = 0, blendRate = 1;
+    std::vector<float> leftB, rightB;
 
     // arpeggiaattori: pidetyt koskettimet soittojärjestyksessä (LATCH: jäävät, kunnes uusi otteen aloitus)
     std::array<int, 32> arpKey {}; std::array<float, 32> arpVel {};
@@ -1169,21 +1399,5 @@ private:
         meri.set (0.4 + 0.6 * t, 0.3 + 0.7 * t, 0.5, 20.0, p.rvMix);
     }
 
-    void push (int note)
-    {
-        remove (note);
-        if (nHeld == (int) held.size()) { std::rotate (held.begin(), held.begin() + 1, held.end()); --nHeld; }
-        held[(size_t) nHeld++] = note;
-    }
-    void remove (int note)
-    {
-        for (int i = 0; i < nHeld; ++i)
-            if (held[(size_t) i] == note)
-            {
-                for (int j = i; j < nHeld - 1; ++j) held[(size_t) j] = held[(size_t) j + 1];
-                --nHeld;
-                return;
-            }
-    }
 };
 } // namespace jp

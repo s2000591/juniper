@@ -17,10 +17,25 @@ jobs:
           submodules: true
 
       - name: Configure
-        run: cmake -B build -A x64
+        run: cmake -B build -A x64 -DJP_BUILD_SHOT=ON
 
       - name: Build
         run: cmake --build build --config Release --parallel
+
+      - name: Snapshot overview and full panel
+        shell: pwsh
+        run: |
+          $shot = "build/UiShot_artefacts/Release/UiShot.exe"
+          & $shot Juniper-yleis.png 108
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $shot Juniper-dco.png 108 tone
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $shot Juniper-paneeli.png 108 full
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Juniper-UI
+          path: Juniper-*.png
+          if-no-files-found: error
 
       - name: Package
         shell: pwsh
@@ -62,4 +77,3 @@ jobs:
           files: Juniper-v${{ steps.ver.outputs.version }}-Windows.zip
           prerelease: ${{ startsWith(steps.ver.outputs.version, '0.') }}
           generate_release_notes: true
-

@@ -8,6 +8,9 @@ JuniperProcessor::JuniperProcessor()
 {
     for (const auto& d : jp::defs())
         raw.push_back (apvts.getRawParameterValue (d.id));
+    for (const auto& d : jp::defs())
+        if (jp::perLayer (d.id))
+            secondParams.emplace_back (d.set, apvts.getRawParameterValue (juce::String ("B_") + d.id));
     morphB = std::vector<std::atomic<float>> (jp::defs().size());
 }
 
@@ -23,16 +26,16 @@ bool JuniperProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
-void JuniperProcessor::prepareToPlay (double sampleRate, int)
+void JuniperProcessor::prepareToPlay (double sampleRate, int blockSize)
 {
-    engine->setParams (readParams());
-    engine->prepare (sampleRate);
+    updateEngine();
+    engine->prepare (sampleRate, blockSize);
     safety.prepare (sampleRate);
     setLatencySamples (jp::Engine::latencySamples());
     prepared = true;
 }
 
-jp::Params JuniperProcessor::readParams()
+void JuniperProcessor::updateEngine()
 {
     jp::Params p;
     const auto& d = jp::defs();
@@ -48,7 +51,9 @@ jp::Params JuniperProcessor::readParams()
         if (morphSm > 0.0 && jp::morphable (d[i])) v = jp::morphValue (d[i], v, morphB[i].load(), morphSm);
         d[i].set (p, v);
     }
-    return p;
+    jp::Params second;
+    for (const auto& entry : secondParams) entry.first (second, entry.second->load());
+    engine->setLayers (p, second);
 }
 
 void JuniperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -58,7 +63,7 @@ void JuniperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     if (! prepared || buffer.getNumChannels() < 2)
         return;
 
-    engine->setParams (readParams());
+    updateEngine();
     {
         double bpm = 120.0, ppq = 0.0;
         bool playing = false;
@@ -107,6 +112,11 @@ void JuniperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
     if (cursor < total)
         engine->render (L + cursor, R + cursor, total - cursor);
+    for (int layer=0; layer<2; ++layer)
+    {
+        const auto points = engine->indicators (layer != 0);
+        for (int i=0; i<2; ++i) indicators[layer][i].store (points[(size_t)i], std::memory_order_relaxed);
+    }
     voicesLit.store (engine->activeVoices());
 
     // kuulon turvaketju: aina viimeisenä, ei ohitusta
@@ -127,18 +137,54 @@ const juce::String JuniperProcessor::getProgramName (int index)
     return juce::isPositiveAndBelow (index, (int) p.size()) ? jp::u8 (p[(size_t) index].name) : juce::String();
 }
 
+namespace
+{
+void applyTone (juce::AudioProcessorValueTreeState& state, const std::vector<std::pair<const char*, float>>& values, bool second)
+{
+    const juce::String prefix = second ? "B_" : "";
+    for (const auto& d : jp::defs())
+    {
+        if (! jp::perLayer (d.id)) continue;
+        auto* param = state.getParameter (prefix + d.id);
+        float value = d.def;
+        for (const auto& kv : values)
+            if (std::string_view (d.id) == kv.first) value = kv.second;
+        const auto normal = param->convertTo0to1 (value);
+        if (normal == param->getValue()) continue;
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (normal);
+        param->endChangeGesture();
+    }
+}
+}
+
+void JuniperProcessor::loadTone (int index, bool second)
+{
+    const auto& bank = jp::presets();
+    if (! juce::isPositiveAndBelow (index, (int) bank.size())) return;
+    applyTone (apvts, bank[(size_t) index].values, second);
+    (second ? toneB : toneA).store (index);
+}
+
 void JuniperProcessor::setCurrentProgram (int index)
 {
     const auto& presets = jp::presets();
     if (! juce::isPositiveAndBelow (index, (int) presets.size()))
         return;
     currentProgram = index;
+    const auto& pr = presets[(size_t) index];
+    toneA.store (pr.sourceA < 0 ? index : pr.sourceA);
+    toneB.store (pr.sourceB);
     for (auto* prm : getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
             rp->setValueNotifyingHost (rp->getDefaultValue());
     for (const auto& [pid, value] : presets[(size_t) index].values)
         if (auto* rp = apvts.getParameter (pid))
             rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+    for (const auto& kv : presets[(size_t) index].second)
+        if (jp::perLayer (kv.first))
+            if (auto* rp = apvts.getParameter (juce::String ("B_") + kv.first))
+                rp->setValueNotifyingHost (rp->convertTo0to1 (kv.second));
     // MORPH: presetin oma B (presetin arvot + poikkeamat), muuten B tyhjäksi
     const auto& mb = presets[(size_t) index].morphB;
     if (mb.empty()) clearMorphB();
@@ -160,6 +206,9 @@ void JuniperProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("program", currentProgram, nullptr);
+    state.setProperty ("toneA", toneA.load(), nullptr);
+    state.setProperty ("toneB", toneB.load(), nullptr);
+    state.removeProperty ("morphB", nullptr);
     if (morphHas.load())   // MORPH B: tunniste=arvo;...
     {
         juce::String b; const auto& d = jp::defs();
@@ -177,6 +226,22 @@ void JuniperProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto tree = juce::ValueTree::fromXml (*xml);
             currentProgram = (int) tree.getProperty ("program", 0);
+            toneA.store ((int) tree.getProperty ("toneA", currentProgram));
+            toneB.store ((int) tree.getProperty ("toneB", 0));
+            // Vanha projekti ei sisällä B-kerrosta. Poista mahdollinen edellisen tilan kytkentä.
+            if (! tree.getChildWithProperty ("id", "layerOn").isValid())
+                apvts.getParameter ("layerOn")->setValueNotifyingHost (0.0f);
+            for (const auto& d : jp::defs())
+                if (jp::extended (d))
+                    for (bool second : { false, true })
+                    {
+                        const auto id = juce::String (second ? "B_" : "") + d.id;
+                        if (! tree.getChildWithProperty ("id", id).isValid())
+                        {
+                            auto* param = apvts.getParameter (id);
+                            param->setValueNotifyingHost (param->getDefaultValue());
+                        }
+                    }
             apvts.replaceState (tree);
             if (tree.hasProperty ("morphB"))
             {

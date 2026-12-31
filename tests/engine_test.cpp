@@ -7,6 +7,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include "ParamDefs.h"
 #include "Presets.h"
@@ -38,10 +39,22 @@ static void writeWav (const std::string& path, const std::vector<float>& L, cons
 
 struct Result { std::vector<float> L, R; double peak = 0, rms = 0; bool bad = false; double cpu = 0; };
 
-static Result render (const Params& p, std::vector<Ev> ev, double seconds, std::function<void (Engine&, double)> perBlock = nullptr)
+static Params secondTone (const Preset& pr)
 {
-    static Engine e; // iso: ei pinoon
-    e.setParams (p);
+    Params p = defaultParams();
+    for (auto& kv : pr.second)
+        if (perLayer (kv.first))
+            if (auto* d = findDef (kv.first)) d->set (p, kv.second);
+    return p;
+}
+
+static Result render (const Params& p, std::vector<Ev> ev, double seconds, std::function<void (Engine&, double)> perBlock = nullptr, const Params* second = nullptr, bool fresh = false)
+{
+    // Vertailuissa identtiset vapaat alkuvaiheet ja äänipaikat.
+    static std::unique_ptr<Engine> instance;
+    if (fresh || ! instance) instance = std::make_unique<Engine>();
+    Engine& e = *instance;
+    e.setLayers (p, second ? *second : p);
     e.prepare (SR);
     e.setTransport (128.0, 0.0, true);
     Result r;
@@ -119,7 +132,30 @@ int main (int argc, char** argv)
                 for (auto& kv : pr.values) if (auto* d = findDef (kv.first)) d->set (p, kv.second); else std::printf ("tuntematon %s\n", kv.first);
                 const std::string pat = argc > 4 ? argv[4] : "pad";
                 std::vector<Ev> ev; double secs = 6.0;
-                if (pat == "pad") { for (int n : { 43, 55, 59, 62, 67, 71 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.5, n, false, 0 }); } }
+                if (pat == "aj-a" || pat == "aj-b")
+                {
+                    p.osc[0].alpha = pat == "aj-b";
+                    if (pr.demo == dChords)
+                    {
+                        secs = 4.6;
+                        for (int n : { 48, 55, 59, 64 })
+                        {
+                            ev.push_back ({ 0, n, true, 0.8f });
+                            ev.push_back ({ 3.5, n, false, 0 });
+                        }
+                    }
+                    else if (pr.demo == dHoover)
+                    {
+                        secs = 3.4;
+                        ev = { { 0, 50, true, 0.8f }, { 1.4, 57, true, 0.8f }, { 1.5, 50, false, 0 }, { 2.7, 57, false, 0 } };
+                    }
+                    else
+                    {
+                        secs = 3.0;
+                        ev = { { 0, 48, true, 0.8f }, { 2.7, 48, false, 0 } };
+                    }
+                }
+                else if (pat == "pad") { for (int n : { 43, 55, 59, 62, 67, 71 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.5, n, false, 0 }); } }
                 else if (pat == "bell") { for (int n : { 46, 50, 53 }) { ev.push_back ({ 0.0, n, true, 0.8f }); ev.push_back ({ 4.0, n, false, 0 }); } }
                 else if (pat == "morph")   // modpyörä 0 -> 1 -> 0 kahdeksassa sekunnissa (MORPH kohti presetin B:tä)
                 {
@@ -149,7 +185,10 @@ int main (int argc, char** argv)
                     };
                     (void) b;
                 }
-                auto r = render (p, ev, secs, pb);
+                const auto second = secondTone (pr);
+                if (argc > 5 && std::string (argv[5]) == "A") p.balance = 0;
+                if (argc > 5 && std::string (argv[5]) == "B") p.balance = 1;
+                auto r = render (p, ev, secs, pb, &second);
                 writeWav (argv[3], r.L, r.R);
                 std::printf ("%s: huippu %.2f rms %.1f dB%s\n", pr.name, r.peak, db (r.rms), r.bad ? " NaN!" : "");
                 return 0;
@@ -158,6 +197,76 @@ int main (int argc, char** argv)
     }
     const std::string dir = argc > 1 ? argv[1] : "build/out";
     int fails = 0;
+
+    // A ja B ovat itsenäisiä, miksaus on lineaarinen ennen yhteisiä efektejä.
+    {
+        auto a = defaultParams(), b = defaultParams();
+        a.analog = b.analog = 0;
+        b.osc[0].oct = 1; b.env2.a = 0.14f;
+        const std::vector<Ev> notes { { 0, 60, true, 0.7f }, { 0.32, 60, false, 0 } };
+        auto solo = render (a, notes, 0.6, nullptr, nullptr, true);
+        a.layerOn = true;
+        a.balance = 0; auto left = render (a, notes, 0.6, nullptr, &b, true);
+        a.balance = 1; auto right = render (a, notes, 0.6, nullptr, &b, true);
+        a.balance = 0.5f; auto mix = render (a, notes, 0.6, nullptr, &b, true);
+        double error = 0;
+        for (size_t i = 0; i < mix.L.size(); ++i)
+            error = std::max (error, std::abs (mix.L[i] - 0.5 * (left.L[i] + right.L[i])));
+        std::printf ("Duo A %.5f B %.5f summa %.5f virhe %.9f\n", left.rms, right.rms, mix.rms, error);
+        if (left.L != solo.L || right.L == left.L || right.rms < 0.001 || error > 0.0001 || mix.bad) ++fails;
+    }
+    // Tupla puolijaksolla kumoaa perustaajuuden, Alpha säilyttää sen.
+    for (double width : { 0.5, 0.25, 0.0625 })
+    {
+        Shape sh;
+        sh.a = 0; sh.c = 1; sh.pw = width;
+        constexpr int count = 16384;
+        for (bool alpha : { false, true })
+        {
+            sh.alpha = alpha;
+            double dc = 0, re = 0, im = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                const double phase = (i + 0.5) / count;
+                const double x = sh.at (phase);
+                dc += x;
+                re += x * std::cos (2 * kPi * phase);
+                im += x * std::sin (2 * kPi * phase);
+            }
+            const double fundamental = 2 * std::hypot (re, im) / count;
+            if (std::abs (dc / count) > 1e-8 || (alpha && fundamental < 0.01)
+                || (! alpha && width == 0.5 && fundamental > 1e-8)) ++fails;
+        }
+    }
+    // Liikkuvan avausreunan hyppy kulkee molempiin suuntiin.
+    {
+        Shape sh;
+        sh.a = 0; sh.c = 1; sh.alpha = true;
+        for (bool forward : { false, true })
+        {
+            sh.pw = forward ? 0.42 : 0.38;
+            double before = 0, after = 0;
+            sh.edges (0.299, 0.301, 0.002, 0, before, after, forward ? 0.38 : 0.42);
+            if (std::abs (before - (forward ? 0.06 : -0.06)) > 1e-8 || std::abs (before + after) > 1e-8) ++fails;
+        }
+    }
+
+    // Loiste toimii itsenäisesti myös yhdellä äänellä. Leveys nollassa summa pysyy keskellä.
+    {
+        Params p = defaultParams();
+        p.lvl1 = p.lvl2 = p.analog = 0;
+        p.unison = 1;
+        p.shine = 0.6f;
+        const std::vector<Ev> notes { { 0, 60, true, 0.8f } };
+        p.spread = 0;
+        auto mono = render (p, notes, 0.3);
+        p.spread = 0.75f;
+        auto wide = render (p, notes, 0.3);
+        p.shine = 0;
+        auto muted = render (p, notes, 0.3);
+        if (mono.bad || wide.bad || muted.bad || mono.rms < 0.001 || mono.L != mono.R
+            || wide.L == wide.R || muted.peak > 1e-5) ++fails;
+    }
 
     // 1) suodintyyppien tasot (saha, C3, cutoff 1,2 kHz, reso 0,3) suhteessa IR3109:ään
     {
@@ -201,7 +310,9 @@ int main (int argc, char** argv)
                 break;
             default: ev = { { 0.0, pr.demoNote, true, 0.9f }, { 3.0, pr.demoNote, false, 0 } }; len = 5.0; break;
         }
-        auto r = render (p, ev, len);
+        auto second = secondTone (pr);
+        if (p.layerOn != ! pr.second.empty()) ++fails;
+        auto r = render (p, ev, len, nullptr, &second);
         const bool loud = r.peak > 1.6, quiet = r.rms < 0.01;
         std::printf ("  %2d %-24s rms %6.1f dB  huippu %5.2f  cpu %4.1f %%%s%s%s\n", idx, pr.name, db (r.rms), r.peak, 100.0 * r.cpu,
                      r.bad ? "  NaN!" : "", loud ? "  LIIAN KOVA" : "", quiet ? "  LIIAN HILJAINEN" : "");
@@ -484,6 +595,34 @@ int main (int argc, char** argv)
         if (bad) ++fails;
         bad = std::abs (dampHz (0.4) - 7000.0) > 1.0 || dampHz (0.0) < 19000.0 || dampHz (1.0) > 1600.0;
         std::printf ("DAMP: 0 -> %.0f Hz, 0.4 -> %.0f Hz (ennen kiinteä 7000), 1 -> %.0f Hz%s\n", dampHz (0.0), dampHz (0.4), dampHz (1.0), bad ? "  VIRHE" : "");
+        if (bad) ++fails;
+    }
+    {
+        Adsr a;
+        a.midTime = 0.125f; a.midLevel = 0.25f; a.s = 0.8f;
+        Env env;
+        env.set (a,48000,1); env.gateOn();
+        for (int n=0; n<4800 && env.st==Env::Attack; ++n) env.tick();
+        bool bad = env.st != Env::Middle;
+        for (int n=0; n<3000; ++n) env.tick();
+        bad |= std::abs (env.v-0.625)>1e-6;
+        Env early = env;
+        early.gateOff();
+        bad |= early.tick() >= env.v || early.st != Env::Release;
+        for (int n=0; n<3000; ++n) env.tick();
+        bad |= env.st != Env::Decay || std::abs (env.v-0.25)>1e-6 || env.tick() <= 0.25;
+        std::printf ("Alpha ENV %s\n",bad ? "VIRHE" : "OK");
+        if (bad) ++fails;
+        Shape sh;
+        sh.a = 0; sh.d = 1; sh.partial = 0.4; sh.harmonic = 5;
+        double h5 = 0, h3 = 0;
+        for (int n=0; n<1024; ++n)
+        {
+            const double t = n/1024.0, y = sh.at (t);
+            h5 += y*std::sin (10*kPi*t)/512; h3 += y*std::sin (6*kPi*t)/512;
+        }
+        bad = std::abs (h5-0.4)>1e-6 || std::abs (h3)>1e-6;
+        std::printf ("Dual Sine H5 %.3f H3 %.3f %s\n",h5,h3,bad ? "VIRHE" : "OK");
         if (bad) ++fails;
     }
     std::printf ("\n%s (%d virhettä)\n", fails ? "VIRHEITÄ" : "OK", fails);

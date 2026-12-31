@@ -10,6 +10,8 @@
 //   delay-aika 0 1/16, 1 1/8T, 2 1/16., 3 1/8, 4 1/4T, 5 1/8., 6 1/4, 7 1/2T, 8 1/4., 9 1/2, 10 1 tahti
 //   phaser 0 4 tahtia ... 4 1/4, 5 1/8, 6 1/16   kaiku 0 sali, 1 levy
 #include <utility>
+#include <string_view>
+#include <algorithm>
 #include <vector>
 
 namespace jp
@@ -23,11 +25,14 @@ struct Preset
     int demoNote;
     std::vector<std::pair<const char*, float>> values;
     std::vector<std::pair<const char*, float>> morphB {};   // v0.8: MORPH-tilan B poikkeamat presetin arvoista (tyhjä = ei B:tä)
+    std::vector<std::pair<const char*, float>> second {};
+    int sourceA = -1, sourceB = 0;
 };
 
 inline const std::vector<Preset>& presets()
 {
-    static const std::vector<Preset> p {
+    static const std::vector<Preset> p = [] {
+    std::vector<Preset> bank {
         // ------------------------------------------------------------------ perus
         { "Init", dChords, 60, { { "volume", -7.5f } } },
 
@@ -446,7 +451,7 @@ inline const std::vector<Preset>& presets()
             { "unison", 3 }, { "detune", 0.3f }, { "spread", 1 }, { "chorus", 2 }, { "rvMix", 0.3f }, { "rvTime", 0.8f }, { "volume", -5 } } },
         { "Pohjoinen: kähisevä kello", dChords, 60, {
             // DCO 1 ja 2 kolme oktaavia nuotin yläpuolella (2' + 12), suhde 1:1 hieman sivussa: kirkas, huojuva yläsävelsarja;
-            // sub (−2 okt DCO 1:stä = oktaavi nuotin yläpuolella) antaa rungon. Soita matalalta (C2-C4).
+            // sub on pois. Soita matalalta (C2-C4).
             { "o1saw", 0 }, { "o1sine", 1 }, { "o1oct", 4 }, { "o1semi", 12 }, { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 4 }, { "o2semi", 12 }, { "o2fine", 4 },
             { "lvl1", 0 }, { "lvl2", 1 }, { "fm", 0.65f }, { "fmEnv", 0.15f }, { "noise", 0.08f },
             { "ftype", 16 }, { "cutoff", 20000 }, { "keyTrack", 0 }, { "e1a", 0.001f }, { "e1d", 1.5f }, { "e1s", 0.3f },
@@ -508,7 +513,84 @@ inline const std::vector<Preset>& presets()
             { "e2a", 0.002f }, { "e2d", 1.0f }, { "e2s", 0.7f }, { "e2r", 0.3f },
             { "vmode", 2 }, { "glide", 0.06f }, { "glideMode", 2 }, { "unison", 2 }, { "detune", 0.18f }, { "spread", 0.7f },
             { "dlTime", 5 }, { "dlFb", 0.4f }, { "dlDamp", 0.55f }, { "dlMix", 0.2f }, { "rvMix", 0.15f }, { "volume", 2 } } },
+        { "Pohjoinen: Avaruusasema", dChords, 60, {
+            { "ftype", 16 }, { "cutoff", 17500 }, { "keyTrack", 0 }, { "e1a", 0.46f }, { "e1d", 2.7f },
+            { "e1s", 0.82f }, { "e1r", 1.8f }, { "e2a", 0.32f }, { "e2s", 0.92f }, { "e2r", 2.3f },
+            { "unison", 3 }, { "detune", 0.38f }, { "spread", 0.76f }, { "rvTime", 0.74f }, { "rvMix", 0.24f },
+            { "l1rate", 0.08f }, { "l1retrig", 0 }, { "l1exc", 0.52f }, { "excHz", 4150 }, { "excAmt", 0.39f },
+            { "volume", -6 }, { "lvl1", 0.70f }, { "o1super", 1 }, { "ssMix", 0.6f }, { "ssDet", 0.41f }, { "o2oct", 3 },
+            { "o2fine", 5 }, { "o2pulse", 0.28f }, { "o2pwm", 0.4f }, { "o2pwmSrc", 1 }, { "lvl2", 0.60f },
+            { "noise", 0.105f }, { "shine", 0.62f } } },
+        { "Pohjoinen: Valoverho", dChords, 60, {
+            { "ftype", 16 }, { "cutoff", 17500 }, { "keyTrack", 0 }, { "e1a", 0.46f }, { "e1d", 2.7f },
+            { "e1s", 0.82f }, { "e1r", 1.8f }, { "e2a", 0.32f }, { "e2s", 0.92f }, { "e2r", 2.3f },
+            { "unison", 3 }, { "detune", 0.38f }, { "spread", 0.76f }, { "rvTime", 0.74f }, { "rvMix", 0.24f },
+            { "l1rate", 0.08f }, { "l1retrig", 0 }, { "l1exc", 0.52f }, { "excHz", 4150 }, { "excAmt", 0.39f },
+            { "volume", -6 }, { "o1saw", 0.5f }, { "o1pwsaw", 0.67f }, { "o1pwm", 0.72f }, { "o1pwmSrc", 1 },
+            { "o2saw", 0 }, { "o2sine", 1 }, { "o2oct", 3 }, { "o2fine", -6 }, { "lvl2", 0.54f },
+            { "fm", 0.13f }, { "fmEnv", 0.1f }, { "chorus", 1 }, { "shine", 0.67f } } },
+        { "Pohjoinen: Jääkide", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o2saw", 0 }, { "o2sine", 1 }, { "lvl1", 0 },
+            { "lvl2", 0.8f }, { "ftype", 16 }, { "cutoff", 18000 }, { "e1a", 0.001f }, { "e1s", 0 },
+            { "e1r", 0.41f }, { "e2a", 0.002f }, { "e2d", 3.4f }, { "e2s", 0 }, { "e2r", 2.5f },
+            { "spread", 0.73f }, { "rvTime", 0.72f }, { "rvMix", 0.26f }, { "dlMix", 0.12f }, { "dlTime", 5 },
+            { "volume", 1 }, { "o1oct", 3 }, { "o1fine", 6 }, { "fm", 0.18f }, { "fmEnv", 0.47f },
+            { "e1d", 0.45f }, { "shine", 0.73f } } },
+        { "Pohjoinen: Hopeakello", dMelody, 72, {
+            { "o1saw", 0 }, { "o1sine", 1 }, { "o2saw", 0 }, { "o2sine", 1 }, { "lvl1", 0 },
+            { "lvl2", 0.8f }, { "ftype", 16 }, { "cutoff", 18000 }, { "e1a", 0.001f }, { "e1s", 0 },
+            { "e1r", 0.41f }, { "e2a", 0.002f }, { "e2d", 3.4f }, { "e2s", 0 }, { "e2r", 2.5f },
+            { "spread", 0.73f }, { "rvTime", 0.72f }, { "rvMix", 0.26f }, { "dlMix", 0.12f }, { "dlTime", 5 },
+            { "volume", 1 }, { "o1semi", 9 }, { "o1fine", -12 }, { "o2oct", 3 }, { "o2pw", 0.31f },
+            { "fm", 0.21f }, { "fmEnv", 0.4f }, { "e1d", 0.84f }, { "shine", 0.56f }, { "unison", 2 },
+            { "detune", 0.17f }, { "excAmt", 0.23f } } },
+        { "Alpha: PWM-saha", dNote, 48, {
+            { "o1saw", 0 }, { "o1pwsaw", 1 }, { "o1alpha", 1 }, { "o1pwm", 0.78f },
+            { "l1rate", 0.45f }, { "analog", 0 }, { "cutoff", 18000 }, { "e2s", 1 }, { "e2r", 0.12f } } },
+        { "Alpha: Kupariverho", dChords, 60, {
+            { "o1saw", 0.15f }, { "o1pwsaw", 0.92f }, { "o1alpha", 1 }, { "o1pwm", 0.75f },
+            { "l1rate", 0.35f }, { "l1retrig", 0 }, { "sub", 0.13f }, { "cutoff", 6500 }, { "reso", 0.15f },
+            { "e2a", 0.22f }, { "e2s", 0.95f }, { "e2r", 0.7f }, { "chorus", 2 }, { "volume", -3 } } },
     };
+    auto pair = [&] (const char* title, std::string_view left, std::string_view right, float mix, float gain)
+    {
+        auto get = [&] (std::string_view key) -> const Preset&
+        {
+            auto it = std::find_if (bank.begin(), bank.end(), [key] (const Preset& pr) { return key == pr.name; });
+            return bank.at ((size_t) (it - bank.begin()));
+        };
+        Preset pr = get (left);
+        pr.sourceA = (int) (&get (left) - bank.data());
+        pr.sourceB = (int) (&get (right) - bank.data());
+        pr.name = title;
+        pr.demo = dChords;
+        pr.second = get (right).values;
+        pr.values.emplace_back ("layerOn", 1.0f);
+        pr.values.emplace_back ("balance", mix);
+        pr.values.emplace_back ("volume", gain);
+        bank.push_back (std::move (pr));
+    };
+    pair ("Duo: Kiertorata", "Pohjoinen: Jääkide", "Pohjoinen: Avaruusasema", 0.58f, -3.0f);
+    pair ("Duo: Kuparikello", "Alpha: Kupariverho", "Pohjoinen: Hopeakello", 0.42f, -2.0f);
+    pair ("Duo: Revontulet", "Pohjoinen: Valoverho", "Alpha: Kupariverho", 0.43f, -4.0f);
+    bank.push_back ({ "Dual: Lasikehä", dMelody, 72, {
+        { "o1saw", 0 }, { "o1sine", 1 }, { "o1dual", 0.31f }, { "o1harm", 3 }, { "lvl1", 0.64f },
+        { "o2saw", 0 }, { "o2sine", 1 }, { "o2dual", 0.24f }, { "o2harm", 5 }, { "o2fine", 6 },
+        { "lvl2", 0.54f }, { "fm", 0.09f }, { "fmEnv", 0.25f }, { "shine", 0.48f },
+        { "e1a", 0.025f }, { "e1midTime", 0.35f }, { "e1midLevel", 0.29f }, { "e1d", 1.4f },
+        { "e1s", 0.05f }, { "e1r", 0.6f }, { "e2a", 0.004f }, { "e2d", 3.5f }, { "e2s", 0 },
+        { "e2r", 1.9f }, { "rvMix", 0.24f }, { "dlMix", 0.12f }, { "volume", -3 } } });
+    bank.push_back ({ "Alpha: Aallokko", dChords, 60, {
+        { "o1saw", 0 }, { "o1pwsaw", 0.65f }, { "o1alpha", 1 }, { "o1pwm", 0.67f },
+        { "o1sine", 0.67f }, { "o1dual", 0.42f }, { "o1harm", 3 }, { "l1rate", 0.27f },
+        { "o2saw", 0.45f }, { "o2sine", 0.6f }, { "o2dual", 0.27f }, { "o2harm", 5 },
+        { "lvl2", 0.62f }, { "o2fine", -7 }, { "envAmt", 0.53f }, { "cutoff", 970 }, { "reso", 0.15f },
+        { "e1a", 0.32f }, { "e1midTime", 0.83f }, { "e1midLevel", 0.15f }, { "e1d", 2.4f },
+        { "e1s", 0.78f }, { "e1r", 1.3f }, { "e2a", 0.65f }, { "e2midTime", 1.15f },
+        { "e2midLevel", 0.47f }, { "e2d", 2.9f }, { "e2s", 0.87f }, { "e2r", 2.1f },
+        { "chorus", 2 }, { "rvMix", 0.23f }, { "volume", -4 } } });
+    return bank;
+    }();
     return p;
 }
 } // namespace jp
