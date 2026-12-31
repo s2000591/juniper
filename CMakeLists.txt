@@ -23,7 +23,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(Juniper
-    COMPANY_NAME "s2000591"
+    COMPANY_NAME "Attic Workshop"
     PRODUCT_NAME "Juniper"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
