@@ -7,6 +7,12 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Kevennys ja Kuikka · 0.13.0
+
+Raskaimmat presetit kevenivät (osuus yhdestä ytimestä, pilvikone): "Kaukainen tähti" 63 → 24 %, "Pimeä drone" 48 → 21 %, "Rave-molli" 35 → 30 %. Kaikkien keskiarvo laski noin kymmenesosan, ja plugini avautuu nopeammin. Moottorikokeessa 108 presettiä 113:sta on bitilleen samoja ja loput eroavat alle −129 dB. Ei kokeiltu DAWissa.
+
+Uusi suodintyyppi **Kuikka LP** on listan lopussa. Sen LUONNE on Varjo: matala pohja, joka kuuluu, kun cutoff on kolme kertaa sävelen taajuus. Vanhat presetit ja projektit toimivat. Jos olet piirtänyt DAWiin automaatiota suotimen **tyypille**, tarkista se, koska lista piteni yhdellä.
+
 ## Näytöt · 0.12.0
 
 **Verhot** näyttää muokattavan kerroksen ENV 1:n ja ENV 2:n. Vedä rengasta vaakasuunnassa säätääksesi aikaa ja pystysuunnassa säätääksesi väli- tai pitotasoa. Nousuhuippu ja vapautuksen pää liikkuvat vaakasuunnassa, pidon loppu pystysuunnassa. Väliaika-liuku ottaa ylimääräisen pisteen käyttöön ja poistaa sen. Isoissa näytöissä kunkin vaiheen leveys kasvaa logaritmisesti. Yläpalkin A/B-vertailu on lineaarinen. Pidon leveys on vakio.
@@ -102,7 +108,7 @@ Jokaisen valikon vieressä on ◀ ▶ (edellinen / seuraava). LUONNE himmenee su
 | Sävel | Glide (Pois / Aina / Legato), Pitch-env (määrä ±48 st, aika, kohde), Bend-alue, Modpyörä → vibrato | |
 | LFO 1 ja 2 | Muoto (sini, kolmio, sahat, kantti, S&H), Nopeus tai tahti, Viive (Junon LFO delay), Vaihe (vapaa / nuotti), → sävel, → cutoff, → taso | Vapaa = yksi yhteinen LFO kaikille äänille, Nuotti = jokaisella äänellä oma, joka alkaa nuotin alussa |
 | HPF | 0–3 | Junon kytkin: 0 = bassokorostus, 1 = ohi, 2 ja 3 ohentavat |
-| Suodin | Tyyppi, Cutoff, Reso, Drive, Env (±), Seuranta, Velocity, Luonne | Tyypit: IR3109 (Juno), Moog, SEM, MS-20 (Korg35), MS-20 (OTA), MRG LPF/a, Polivoks, Wasp, Steiner-Parker, VCS3, Z-plane, Serge VCFQ, Kumiankka (303), Villapaita, Katkarapu LP/BP/HP, Avaruusradio, Muovi 12 dB / 24 dB / Moog (2002). **Luonne** = SEM:n LP-lovi-HP, Z-planen morph, Villapaidan acid, Avaruusradion mutina. Avaruusradiossa cutoff valitsee vokaalin ja Drive heikentää kuuluvuutta. **Muovi (2002)** on tahallisesti 2000-luvun alun SynthEdit- ja freeware-aikakauden digitaalinen suodin vertailukohdaksi: biquad suorassa muodossa tai musicdsp-Moog, kertoimet 32 näytteen välein (porrastuu moduloidessa), ei saturaatiota, kova leikkaus |
+| Suodin | Tyyppi, Cutoff, Reso, Drive, Env (±), Seuranta, Velocity, Luonne | Tyypit: IR3109 (Juno), Moog, SEM, MS-20 (Korg35), MS-20 (OTA), MRG LPF/a, Polivoks, Wasp, Steiner-Parker, VCS3, Z-plane, Serge VCFQ, Kumiankka (303), Villapaita, Katkarapu LP/BP/HP, Avaruusradio, Muovi 12 dB / 24 dB / Moog (2002), Kuikka LP. **Luonne** = SEM:n LP-lovi-HP, Z-planen morph, Villapaidan acid, Avaruusradion mutina, Kuikan Varjo. Avaruusradiossa cutoff valitsee vokaalin ja Drive heikentää kuuluvuutta. **Muovi (2002)** on tahallisesti 2000-luvun alun SynthEdit- ja freeware-aikakauden digitaalinen suodin vertailukohdaksi: biquad suorassa muodossa tai musicdsp-Moog, kertoimet 32 näytteen välein (porrastuu moduloidessa), ei saturaatiota, kova leikkaus |
 | ENV 1 | ADSR | Suotimelle ja PWM:lle |
 | ENV 2 / VCA | ADSR, Velocity | |
 | Äänet | Tila (Poly / Mono / Legato), Ääniä 1–16, Unison 1–7, Detune, Leveys, Analog | Varastetut äänet häivytetään 4 ms:ssä (ei naksausta). Sustain-pedaali toimii. **Stereo-unison** (Nord Lead 3:n hengessä): kopioiden paikka stereokuvassa ei seuraa viritystä, vaan ±-parit vuorottelevat puolia, joten kumpaankin kanavaan tulee sekä alas että ylös viritettyjä kopioita. DCO 2 on DCO 1:n peilikuva, jokaisella äänipaikalla on oma pieni detune-poikkeama, ja kopiot alkavat satunnaisesta vaiheesta. Monosumma ei muutu |

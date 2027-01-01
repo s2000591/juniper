@@ -19,6 +19,7 @@
 #include <vector>
 #include "KhFilters.h"
 #include "Classics.h"
+#include "Suotimet.h"   // kirjasto: Kuikka ja sen tasonsovitus
 #include "AvaruusradioFilter.h"
 #include "Fx.h"
 #include "Delays.h"
@@ -33,7 +34,7 @@ constexpr double kPi = 3.14159265358979323846;
 // uudet tyypit aina loppuun (presetit viittaavat numeroon)
 enum FilterType { fIr3109 = 0, fMoog, fSem, fMs20, fPolivoks, fWasp, fSteiner, fVcs3, fZPlane, fSerge,
                   fKumiankka, fVillapaita, fKatkarapuLP, fKatkarapuBP, fKatkarapuHP, fAvaruusradio,
-                  fMuovi12, fMuovi24, fMuoviMoog, fMs20Ota, fMrgLpfA, fCount };   // fMs20 = Korg35, fMs20Ota = uudempi OTA-versio, fMrgLpfA = MRG LPF/a
+                  fMuovi12, fMuovi24, fMuoviMoog, fMs20Ota, fMrgLpfA, fKuikka, fCount };   // fMs20 = Korg35, fMs20Ota = uudempi OTA-versio, fMrgLpfA = MRG LPF/a
 enum LfoShape { lSine = 0, lTri, lSawUp, lSawDown, lSquare, lSH, lShapeCount };
 enum PwmSrc { pLfo1 = 0, pLfo2, pEnv1, pManual };
 enum VoiceMode { vmPoly = 0, vmMono, vmLegato };
@@ -237,6 +238,8 @@ struct Shape
     void edges (double p0, double p1, double inc, double tEnd, double& before, double& after, double lastPw = -1.0) const
     {
         if (raw) return;
+        // useimmissa näytteissä ei ole yhtään reunaa (reunat: jakson alku, pw ja 1 - pw)
+        if (! alpha && p1 < 1.0 && ! (pw > p0 && pw <= p1) && ! (1.0 - pw > p0 && 1.0 - pw <= p1)) return;
         auto hit = [&] (double e, double h)
         {
             if (h == 0.0) return;
@@ -391,6 +394,7 @@ struct VoiceFilter
     kh::VillapaitaFilter vil;
     kh::KatkarapuFilter kat;
     kh::AvaruusradioFilter ar;
+    kh::KuikkaFilter kui; kh::KuikkaParams kuiP; double kuiG = 0.58, kuiT = 0.58, kuiK = 1.0;   // v0.13.0
     kh::MuoviFilter muo;       // 2000-luvun alun "muovinen" digitaalinen suodin (vertailukohta)
     int type = -1;
 
@@ -406,7 +410,7 @@ struct VoiceFilter
     static double gain (int t)
     {
         static const double g[fCount] = { 1.0, 1.0, 0.63, 0.6, 0.6, 0.575, 0.575, 2.3, 0.53, 2.0,
-                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0, 0.51, 0.46, 1.11, 0.6, 1.27 };
+                                          0.97, 0.82, 0.75, 2.7, 1.8, 1.0, 0.51, 0.46, 1.11, 0.6, 1.27, 1.0 };
         return g[std::clamp (t, 0, fCount - 1)];
     }
     void prepare (double fs, uint32_t seed)
@@ -414,7 +418,7 @@ struct VoiceFilter
         cls.prepare (fs, seed);
         kum.prepare (fs); vil.prepare (fs); kat.prepare (fs);
         ar.prepare (fs); ar.setSeed (seed); ar.setRadio (0.0); ar.setRate (5.0);
-        muo.prepare (fs);
+        muo.prepare (fs); kui.prepare (fs); kuiK = 1.0 - std::exp (-1.0 / (0.006 * std::max (8000.0, fs)));
         type = -1;
     }
     void setType (int t)
@@ -425,6 +429,7 @@ struct VoiceFilter
         else if (t == fKumiankka) kum.reset();
         else if (t == fVillapaita) vil.reset();
         else if (t == fAvaruusradio) ar.reset();
+        else if (t == fKuikka) { kui.reset(); kuiG = kuiT; }
         else if (t >= fMuovi12) { muo.setMode (t - fMuovi12); muo.reset(); }
         else kat.reset();
     }
@@ -434,6 +439,8 @@ struct VoiceFilter
         switch (type)
         {
             case fKumiankka: kum.set (c, reso, drive); break;
+            // kuten kh::Suodin: pari aina päällä, LUONNE = Varjo, taso sovitetaan resonanssin mukaan
+            case fKuikka: kuiP = { c, reso, 1.0, luonne, drive, 0.5 }; kuiT = kh::Suodin::kuikkaMakeup (reso); break;
             case fVillapaita: vil.setAcid (luonne); vil.set (c, reso, 0.35 + 0.65 * drive); break;
             case fKatkarapuLP: case fKatkarapuBP: case fKatkarapuHP: kat.set (c, reso, drive); break;
             case fMuovi12: case fMuovi24: case fMuoviMoog: muo.set (c, reso, drive); break;
@@ -455,6 +462,7 @@ struct VoiceFilter
         switch (type)
         {
             case fKumiankka: return g * kum.process (x);
+            case fKuikka: kuiG += kuiK * (kuiT - kuiG); return g * kuiG * kui.process (x, kuiP);
             case fVillapaita: return g * vil.process (x);
             case fKatkarapuLP: return g * kat.process (x).lp;
             case fKatkarapuBP: return g * kat.process (x).bp;
@@ -467,6 +475,14 @@ struct VoiceFilter
             case fMrgLpfA: return g * 0.5 * cls.process (2.0f * x);
             default: return g * cls.process (x);
         }
+    }
+    // stereopari: VCS3 lasketaan molemmille kanaville samalla kertaa (sama tulos kuin kahdella process-kutsulla)
+    static void processPair (VoiceFilter& l, VoiceFilter& r, float xl, float xr, double& yl, double& yr)
+    {
+        if (l.type != fVcs3 || r.type != fVcs3) { yl = l.process (xl); yr = r.process (xr); return; }
+        float a, b;
+        kh::ClassicFilter::processPair (l.cls, r.cls, xl, xr, a, b);
+        yl = gain (fVcs3) * a; yr = gain (fVcs3) * b;
     }
 };
 
@@ -672,9 +688,9 @@ public:
             double xR = 0.5 * (sR + common);
 
             xL = hpf (hpL, xL);
-            double yL = filt[0].process ((float) xL), yR;
-            if (stereo) { xR = hpf (hpR, xR); yR = filt[1].process ((float) xR); }
-            else yR = yL;
+            double yL, yR;
+            if (stereo) { xR = hpf (hpR, xR); VoiceFilter::processPair (filt[0], filt[1], (float) xL, (float) xR, yL, yR); }
+            else yL = yR = filt[0].process ((float) xL);
 
             const double amp = e2 * velAmp * trem * fade;
             L[i] += (float) (yL * amp);

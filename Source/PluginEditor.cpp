@@ -1426,13 +1426,13 @@ void JuniperEditor::syncPresetBox()
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
 }
 
-// LUONNE vain suotimille, jotka käyttävät sitä (SEM, Z-plane, Villapaita, Avaruusradio)
+// LUONNE vain suotimille, jotka käyttävät sitä (SEM, Z-plane, Villapaita, Avaruusradio, Kuikka)
 void JuniperEditor::updateEnables()
 {
     if (auto* ft = proc.apvts.getRawParameterValue (keyFor ("ftype")))
     {
         const int t = roundToInt (ft->load());
-        const bool on = t == jp::fSem || t == jp::fZPlane || t == jp::fVillapaita || t == jp::fAvaruusradio;
+        const bool on = t == jp::fSem || t == jp::fZPlane || t == jp::fVillapaita || t == jp::fAvaruusradio || t == jp::fKuikka;
         if (auto it = byId.find ("luonne"); it != byId.end() && it->second->isEnabled() != on) { it->second->setEnabled (on); content.repaint(); }
     }
 }
@@ -1563,14 +1563,14 @@ void JuniperEditor::setTooltips()
                   "kaistanpäästö, Kumiankka = 303, Villapaita (LUONNE = acid), Katkarapu LP/BP/HP, Avaruusradio = vokaalisuodin "
                   "(cutoff valitsee vokaalin, LUONNE = mutina, DRIVE = huono kuuluvuus). Muovi (2002) = tahallisesti 2000-luvun alun "
                   "\"muovinen\" digitaalinen suodin vertailukohdaksi: biquad 12/24 dB tai musicdsp-Moog, porrastuu moduloidessa, "
-                  "kova leikkaus (DRIVE).");
+                  "kova leikkaus (DRIVE). UUSI: Kuikka LP = kaksi vierekkäistä resonanssia, LUONNE = Varjo eli matala pohja, kun cutoff on 3 x sävelen taajuus.");
     tip ("hpf", "Junon HPF: 0 = bassokorostus, 1 = ohi, 2 ja 3 = ohentaa alapäätä.");
     tip ("cutoff", "Suotimen rajataajuus."); tip ("reso", "Resonanssi.");
     tip ("drive", "Suotimen sisäinen särö / tulovahvistus (riippuu tyypistä).");
     tip ("envAmt", "ENV 1 -> cutoff. Keskeltä alas = käänteinen verho.");
     tip ("keyTrack", "Näppäinseuranta: cutoff seuraa soitettua säveltä (10 = täysin).");
     tip ("velCut", "Velocity -> cutoff: kovempi isku avaa suodinta.");
-    tip ("luonne", "Tyypin oma lisäsäädin: SEM LP-lovi-HP, Z-plane morph, Villapaita acid, Avaruusradio mutina. Muilla suotimilla himmennetty (ei vaikutusta).");
+    tip ("luonne", "Tyypin oma lisäsäädin: SEM LP-lovi-HP, Z-plane morph, Villapaita acid, Avaruusradio mutina, Kuikka Varjo. Muilla suotimilla himmennetty (ei vaikutusta).");
     tip ("velAmp", "Velocity -> taso. 0 = kaikki nuotit yhtä kovaa.");
     tip ("vmode", "POLY = soinnut, MONO = yksi ääni (uusi nuotti aloittaa verhot), LEG = yksi ääni, päällekkäiset nuotit eivät aloita verhoja uudelleen.");
     tip ("voices", "Polyfonia: soivien äänten enimmäismäärä (1–16).");
