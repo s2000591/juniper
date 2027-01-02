@@ -3,6 +3,7 @@
 #include <map>
 #include "PluginProcessor.h"
 #include "ui/Tooltip.h"
+#include "ui/ProgramBrowser.h"
 
 // Juno-106/60-henkinen ulkoasu: mustat paneelit, väriraidat osioiden päällä, pystyliukusäätimet
 // asteikkoineen, LED-napit ja punainen LCD-näyttö.
@@ -54,6 +55,8 @@ public:
    #if defined (JP_NO_PLUGIN_ENTRY)
     void showFullForSnapshot() { view = 3; showPage (false); }
     bool testHandles();
+    bool testBrowser();
+    void showBrowserForSnapshot() { showBrowser (0); }
     void showEnvForSnapshot() { view = 4; showPage (true); }
     void showToneForSnapshot() { selectLayer (true); view = 1; showPage (true); }
    #endif
@@ -156,6 +159,18 @@ private:
     void envelopes (juce::Graphics*);
     void paintOverview (juce::Graphics&);
     juce::ComboBox presetBox;
+    juce::TextButton browse { "SELAA" };
+    struct Drawer : public juce::Component
+    {
+        void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff111113)); }
+    } drawer;
+    juce::TextButton targets[3];
+    juce::Label browserHint;
+    kh::ui::ProgramBrowser browser { juce::Colour (0xffffac60) };
+    int target = -1;
+    void showBrowser (int);
+    void closeBrowser();
+    void syncBrowser();
     juce::TextButton prevPreset { "<" }, nextPreset { ">" };
     juce::TextButton morphStore { "TALLENNA" }, morphClear { jp::u8 ("TYHJENNÄ") };   // v0.8 MORPH
     juce::TooltipWindow tooltips { this, 600 };

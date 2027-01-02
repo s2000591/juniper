@@ -7,6 +7,14 @@ säädettävä analogisuus. Hoover onnistuu, ja padit, brassit, bassot ja liidit
 Suotimet, särö, phaser, delay, kaiku ja turvaketju tulevat kirjastosta (submodule `lib/kirjasto`).
 Kloonaa `git clone --recursive`.
 
+## Presettiselain · 0.14.0
+
+Avaa **SELAA** presetin nimen vierestä. **KOKO PRESET** vaihtaa koko ohjelman efekteineen. **KERROS A** ja **KERROS B** lataavat vain valitun kerroksen soinnin. Kerrosvalinnassa on 110 sointia ja kokonaisissa preseteissä 113 ohjelmaa. Kytke **A + B** päälle ja soita uusi nuotti kuullaksesi myös B:n.
+
+Hae nimellä, ohjelmanumerolla tai tyypillä, esimerkiksi Pad, Bass, Bells tai Duo. Voit rajata hakua myös pankin ja tyypin valikoilla. Tähti lisää ohjelman paikallisiin suosikkeihin. Favourites rajaa listan suosikkeihin ja Reset poistaa rajaukset. Nuolinäppäimet ylös ja alas vaihtavat ääntä heti, samoin yläpalkin nuolet selaimen ollessa auki. Random arpoo tuloksista. Esc tai Close sulkee selaimen ja jättää valinnan voimaan. Tallenna muokkaukset ennen vaihtoa.
+
+Selaimessa käytetään kirjaston ProgramBrowser-komponenttia. Aiemman version lähdekoodin kanssa palauta myös sitä vastaava alirepon versio (git submodule update --init). Ohjelmanumerot, parametrit ja projektin tallennusmuoto säilyvät. Paikallinen UiShot tarkisti kokonaisten ohjelmien ja erillisten kerrosten vaihdot, äänten määrät sekä sekoitussuhteen säilymisen. DAW-käyttöä ei ole tarkistettu käsin.
+
 ## Kevennys ja Kuikka · 0.13.0
 
 Raskaimmat presetit kevenivät (osuus yhdestä ytimestä, pilvikone): "Kaukainen tähti" 63 → 24 %, "Pimeä drone" 48 → 21 %, "Rave-molli" 35 → 30 %. Kaikkien keskiarvo laski noin kymmenesosan, ja plugini avautuu nopeammin. Moottorikokeessa 108 presettiä 113:sta on bitilleen samoja ja loput eroavat alle −129 dB. Ei kokeiltu DAWissa.

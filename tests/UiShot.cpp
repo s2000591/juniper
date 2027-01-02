@@ -51,6 +51,10 @@ int main (int argc, char** argv)
         if (!proc.indicators[0][0].load() || !proc.indicators[0][1].load()) return 4;
         if (!save ("Juniper-verhot.png")) return 3;
         if (!static_cast<JuniperEditor*> (ed.get())->testHandles()) return 5;
+        auto* panel = static_cast<JuniperEditor*> (ed.get());
+        panel->showBrowserForSnapshot();
+        if (!save ("Juniper-selain.png")) return 6;
+        if (!panel->testBrowser()) return 7;
     }
     return 0;
 }

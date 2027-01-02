@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "PresetCatalogue.h"
 #include <list>
 #include <juce_dsp/juce_dsp.h>
 
@@ -532,6 +533,7 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     content.addAndMakeVisible (presetBox);
     auto step = [this] (int d)
     {
+        if (drawer.isVisible()) { syncBrowser(); browser.step (d); return; }
         const int n = proc.getNumPrograms();
         proc.setCurrentProgram ((proc.getCurrentProgram() + d + n) % n);
     };
@@ -580,6 +582,46 @@ JuniperEditor::JuniperEditor (JuniperProcessor& p) : AudioProcessorEditor (p), p
     content.addAndMakeVisible (tone);
     for (auto& d : jp::defs())
         if (jp::extended (d)) fader (d.id, d.name, d.id[0] == 'o' ? cYellow : cOrange);
+    browse.setColour (TextButton::buttonOnColourId, cOrange);
+    browse.setTooltip (jp::u8 ("Selaa presettejä tai lataa pelkkä kerros A tai B."));
+    browse.onClick = [this] { if (drawer.isVisible()) closeBrowser(); else showBrowser (0); };
+    content.addAndMakeVisible (browse);
+    content.addChildComponent (drawer);
+    drawer.addAndMakeVisible (browser);
+    drawer.addAndMakeVisible (browserHint);
+    browserHint.setColour (Label::textColourId, lcdInk);
+    browserHint.setFont (uiFont (16));
+    for (int i=0; i<3; ++i)
+    {
+        targets[i].setButtonText (i==0 ? "KOKO PRESET" : (i==1 ? "KERROS A" : "KERROS B"));
+        targets[i].setColour (TextButton::buttonOnColourId, i==2 ? cTeal : cOrange);
+        targets[i].onClick = [this,i] { showBrowser (i); };
+        drawer.addAndMakeVisible (targets[i]);
+    }
+    browser.onLoad = [this] (int id)
+    {
+        if (target==0)
+        {
+            proc.setCurrentProgram (id);
+            syncPresetBox();
+        }
+        else
+        {
+            proc.loadTone (id, target==2);
+            selectLayer (target==2);
+        }
+        content.repaint();
+    };
+    browser.onClose = [this] { closeBrowser(); };
+    browser.onFavourite = [this] (int id, bool enabled)
+    {
+        auto file = jp::catalogue::favourite (id);
+        if (! (enabled ? file.create().wasOk() : file.deleteFile()))
+        {
+            browser.setPrograms (jp::catalogue::entries (target!=0));
+            browserHint.setText (jp::u8 ("Suosikkia ei voitu tallentaa."), dontSendNotification);
+        }
+    };
     setTooltips();
     layoutContent();
     for (const auto& d : jp::defs())
@@ -667,7 +709,12 @@ void JuniperEditor::layoutContent()
             }
         }
     }
-    presetBox.setBounds (239, 24, 308, 32);
+    presetBox.setBounds (239, 24, 237, 32);
+    browse.setBounds (481, 24, 68, 32);
+    drawer.setBounds (kMargin, 101, contentW-2*kMargin, contentH-101-kMargin);
+    for (int i=0; i<3; ++i) targets[i].setBounds (8+144*i, 7, 136, 35);
+    browserHint.setBounds (456, 7, drawer.getWidth()-466, 35);
+    browser.setBounds (0, 51, drawer.getWidth(), drawer.getHeight()-51);
     prevPreset.setBounds (554, 25, 30, 30);
     nextPreset.setBounds (589, 25, 30, 30);
     int pageX = kMargin;
@@ -728,6 +775,11 @@ String JuniperEditor::keyFor (const String& id) const
 
 void JuniperEditor::selectLayer (bool second)
 {
+    if (drawer.isVisible() && target > 0 && target != (second ? 2 : 1))
+    {
+        showBrowser (second ? 2 : 1);
+        return;
+    }
     if (editingB == second) return;
     endPoint();
     editingB = second;
@@ -1421,8 +1473,40 @@ void JuniperEditor::paintContent (Graphics& g)
         }
 }
 
+void JuniperEditor::showBrowser (int mode)
+{
+    endPoint();
+    if (target < 0 || (target == 0) != (mode == 0))
+        browser.setPrograms (jp::catalogue::entries (mode != 0));
+    target = mode;
+    if (mode != 0) selectLayer (mode == 2);
+    for (int i=0; i<3; ++i) targets[i].setToggleState (i==mode, dontSendNotification);
+    browserHint.setText (jp::u8 (mode==0 ? "Valinta vaihtaa koko presetin.    /    Tähdellä suosikiksi."
+                                        : "Vain valittu kerros vaihtuu.    /    A + B kytkee B:n soimaan."), dontSendNotification);
+    presetBox.setEnabled (mode==0);
+    browse.setToggleState (true, dontSendNotification);
+    drawer.setVisible (true);
+    drawer.toFront (false);
+    syncBrowser();
+    if (isShowing()) browser.focusSearch();
+}
+
+void JuniperEditor::closeBrowser()
+{
+    presetBox.setEnabled (true);
+    drawer.setVisible (false);
+    browse.setToggleState (false, dontSendNotification);
+}
+
+void JuniperEditor::syncBrowser()
+{
+    if (drawer.isVisible())
+        browser.setCurrent (target==0 ? proc.getCurrentProgram() : (target==1 ? proc.toneA.load() : proc.toneB.load()));
+}
+
 void JuniperEditor::syncPresetBox()
 {
+    syncBrowser();
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, dontSendNotification);
 }
 
@@ -1465,7 +1549,7 @@ void JuniperEditor::timerCallback()
     {
         lastProgramStamp = stamp;
         syncPresetBox();
-        if (editingB && proc.apvts.getRawParameterValue ("layerOn")->load() < 0.5f) selectLayer (false);
+        if ((!drawer.isVisible() || target==0) && editingB && proc.apvts.getRawParameterValue ("layerOn")->load() < 0.5f) selectLayer (false);
         content.repaint();
     }
     if (morphStore.getToggleState() != proc.hasMorphB()) morphStore.setToggleState (proc.hasMorphB(), dontSendNotification);
@@ -1474,6 +1558,7 @@ void JuniperEditor::timerCallback()
     const int first = proc.toneA.load(), second = proc.toneB.load();
     if (l != lit || first != lastA || second != lastB)
     {
+        if (first != lastA || second != lastB) syncBrowser();
         lit = l; lastA = first; lastB = second;
         content.repaint (601, 104, 463, 44);
     }
@@ -1598,3 +1683,31 @@ void JuniperEditor::setTooltips()
     tip ("arpGate", "Nuotin pituus askeleesta: lyhyt = staccato, 100 % = legato.");
     presetBox.setTooltip (jp::u8 ("Tehdaspresetit. Nuolet selaavat."));
 }
+
+#if defined (JP_NO_PLUGIN_ENTRY)
+bool JuniperEditor::testBrowser()
+{
+    const int n = proc.getNumPrograms();
+    showBrowser (0);
+    if (browser.resultCount() != n || !drawer.isVisible()) return false;
+    for (int i=0; i<n; ++i)
+        if (jp::catalogue::tags (i).contains ("Other")) return false;
+    proc.setCurrentProgram (107);
+    timerCallback();
+    browser.step (1);
+    if (proc.getCurrentProgram()!=108 || !duo.getToggleState()) return false;
+    const auto a = proc.toneA.load(), b = proc.toneB.load();
+    const float balance = proc.apvts.getRawParameterValue ("balance")->load();
+    showBrowser (2);
+    if (browser.resultCount()!=n-3) return false;
+    browser.step (1);
+    const int newB = proc.toneB.load();
+    if (newB==b || proc.toneA.load()!=a || !editingB) return false;
+    showBrowser (1);
+    browser.step (-1);
+    if (proc.toneB.load()!=newB || proc.toneA.load()==a || editingB || proc.getCurrentProgram()!=108
+        || proc.apvts.getRawParameterValue ("balance")->load()!=balance) return false;
+    browser.onClose();
+    return !drawer.isVisible() && presetBox.isEnabled();
+}
+#endif
