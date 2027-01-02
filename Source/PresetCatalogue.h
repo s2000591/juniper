@@ -53,7 +53,7 @@ inline std::vector<kh::ui::ProgramEntry> entries (bool layers)
         auto name = juce::String::fromUTF8 (p.name);
         auto bank = name.contains (": ") ? name.upToFirstOccurrenceOf (": ", false, false) : juce::String ("Factory");
         auto group = !p.second.empty() ? "A + B" : (!p.morphB.empty() ? "Morph" : "Single");
-        items.push_back ({ i, name.fromFirstOccurrenceOf (": ", false, false), bank,
+        items.push_back ({ i, name.fromLastOccurrenceOf (": ", false, false), bank,
                            juce::String (i+1).paddedLeft ('0', 3), group, tags (i), favourite (i).existsAsFile() });
     }
     return items;

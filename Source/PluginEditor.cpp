@@ -1222,7 +1222,7 @@ void JuniperEditor::drawConsole (Graphics& g)
     for (bool second : { false, true })
     {
         const int id = second ? proc.toneB.load() : proc.toneA.load();
-        const auto label = proc.getProgramName (id).fromFirstOccurrenceOf (": ", false, false);
+        const auto label = proc.getProgramName (id).fromLastOccurrenceOf (": ", false, false);
         g.setColour (second ? lcdInk.withAlpha (enabled ? 1.0f : 0.4f) : cOrange.brighter (0.25f));
         g.drawFittedText (String (second ? "B   " : "A   ") + label,
                           614 + (second ? 188 : 0), 112, 174, 28, Justification::centredLeft, 1);
@@ -1690,6 +1690,8 @@ bool JuniperEditor::testBrowser()
     const int n = proc.getNumPrograms();
     showBrowser (0);
     if (browser.resultCount() != n || !drawer.isVisible()) return false;
+    for (const auto& item : jp::catalogue::entries (false))
+        if (item.name.isEmpty()) return false;
     for (int i=0; i<n; ++i)
         if (jp::catalogue::tags (i).contains ("Other")) return false;
     proc.setCurrentProgram (107);
